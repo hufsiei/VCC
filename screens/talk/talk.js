@@ -146,42 +146,26 @@ function scrollToLatest() {
 // 3. 근거/출처 블록 (6-1, 6-2)
 // ---------------------------------------------------------------------------
 
-const DOC_LABEL = { 귀국보고서: "보고서", 현장실습후기: "현장실습후기", 인터뷰: "선배 인터뷰" };
-
+// 근거 블록(6-1, 11/30 — 해봤노트 #424와 같게): 펼치기 없는 머리줄 하나.
+// 「근거 N건」은 출처 문장 수, 「보고서」·「선배 인터뷰」는 쓴 사람(문서) 수 — sourceId 앞부분(R149·I12)으로 센다. 없으면 0
+const docCount = (ids) => new Set((ids || []).map((id) => String(id).split("-")[0]).filter(Boolean)).size;
 function evidenceBlock(sources) {
-  const list = Object.values(sources || {});
-  if (list.length === 0) return emptyEvidence();
+  const entries = Object.entries(sources || {});
+  if (entries.length === 0) return emptyEvidence();
 
-  const reports = list.filter((s) => s.docType !== "인터뷰").length;
-  const interviews = list.length - reports;
-  const latest = list.map((s) => s.semester).sort((a, b) => semesterKey(b) - semesterKey(a))[0];
-  const num = (n) => (n > 0 ? el("span", { className: "evidence__num", text: n }) : "–");
+  const reports = docCount(entries.filter(([, s]) => s.docType !== "인터뷰").map(([id]) => id));
+  const interviews = docCount(entries.filter(([, s]) => s.docType === "인터뷰").map(([id]) => id));
+  const latest = entries.map(([, s]) => s.semester).sort((a, b) => semesterKey(b) - semesterKey(a))[0];
+  const num = (n) => el("span", { className: "evidence__num", text: n });
 
-  const details = el("details", { className: "evidence" }, [
-    el("summary", { className: "evidence__head" }, [
+  return el("div", { className: "evidence" }, [
+    el("div", { className: "evidence__head" }, [
       el("span", { className: "evidence__summary" }, [
         icon("sparkles"),
-        el("span", {}, ["근거 ", num(list.length), "건 · 보고서 ", num(reports), " · 선배 인터뷰 ", num(interviews), ` · 최근 ${semesterText(latest)}`]),
-      ]),
-      el("span", { className: "evidence__side" }, [
-        el("span", { className: "evidence__toggle" }, [
-          el("span", { className: "evidence__toggle-closed", text: "펼치기" }),
-          el("span", { className: "evidence__toggle-open", text: "접기" }),
-          icon("chevron-down"),
-        ]),
+        el("span", {}, ["근거 ", num(entries.length), "건 · 보고서 ", num(reports), " · 선배 인터뷰 ", num(interviews), ` · 최근 ${semesterText(latest)}`]),
       ]),
     ]),
-    // 출처 한 줄: 종류 | 연도만(v4.3) — 학과·학기·이름 넣지 않음
-    el("ul", { className: "evidence__list" }, list
-      .slice()
-      .sort((a, b) => semesterKey(b.semester) - semesterKey(a.semester))
-      .map((s) => el("li", { className: "evidence__item" }, [
-        DOC_LABEL[s.docType] || s.docType,
-        " ", el("span", { className: "evidence__sep", text: "|" }), " ",
-        String(s.semester || "–").split("-")[0],
-      ]))),
   ]);
-  return details;
 }
 
 function emptyEvidence(bodyChildren) {
@@ -189,7 +173,7 @@ function emptyEvidence(bodyChildren) {
     el("div", { className: "evidence__head" }, [
       el("span", { className: "evidence__summary" }, [
         icon("sparkles"),
-        el("span", {}, ["근거 ", el("span", { className: "evidence__num", text: "0" }), "건 · 보고서 – · 선배 인터뷰 – · 최근 –"]),
+        el("span", {}, ["근거 ", el("span", { className: "evidence__num", text: "0" }), "건 · 보고서 0 · 선배 인터뷰 0 · 최근 –"]),
       ]),
     ]),
     bodyChildren ? el("div", { className: "evidence__empty-body" }, bodyChildren) : null,

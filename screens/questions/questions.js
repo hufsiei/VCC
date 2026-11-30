@@ -812,42 +812,32 @@ function emptyEvidence(message) {
     el("div", { className: "evidence__head" }, [
       el("span", { className: "evidence__summary" }, [
         icon("sparkles"),
-        el("span", {}, ["근거 ", el("span", { className: "evidence__num", text: "0" }), "건 · 보고서 – · 선배 인터뷰 – · 최근 –"]),
+        el("span", {}, ["근거 ", el("span", { className: "evidence__num", text: "0" }), "건 · 보고서 0 · 선배 인터뷰 0 · 최근 –"]),
       ]),
     ]),
     el("div", { className: "evidence__empty-body" }, [el("p", { text: message })]),
   ]);
 }
 
-// 근거 블록(6-1) — 해봤노트 상세와 같은 모양. 출처는 연도만, 1~2건이면 고정 문구 「선배 1명의 경험이에요」(spec 5장, #295)
+// 근거 블록(6-1) — 해봤노트 상세와 같은 모양(11/30 — #424처럼 펼치기 없는 머리줄 하나).
+// 「보고서」·「선배 인터뷰」는 쓴 사람(문서) 수(sourceId 앞부분), 없으면 0. 쓴 사람이 1명이면 「선배 1명의 경험이에요」(D-8)
+const docCount = (ids) => new Set((ids || []).map((id) => String(id).split("-")[0]).filter(Boolean)).size;
 function evidenceBlock(lines, sources) {
-  const items = lines.map((l) => sources[l.sourceId] || {});
-  const reports = items.filter((s) => s.docType && s.docType !== "인터뷰").length;
-  const interviews = items.filter((s) => s.docType === "인터뷰").length;
-  const latest = items.map((s) => s.semester).filter(Boolean).sort((a, b) => semesterKey(b) - semesterKey(a))[0];
-  const num = (n) => (n > 0 ? el("span", { className: "evidence__num", text: n }) : DASH);
-  const few = lines.length <= 2 ? statusLabel("neutral", "user", "선배 1명의 경험이에요") : null;
-  return el("details", { className: "evidence" }, [
-    el("summary", { className: "evidence__head" }, [
+  const items = lines.map((l) => ({ id: l.sourceId, src: sources[l.sourceId] || {} }));
+  const people = (match) => docCount(items.filter((i) => match(i.src.docType)).map((i) => i.id));
+  const reports = people((t) => t && t !== "인터뷰");
+  const interviews = people((t) => t === "인터뷰");
+  const latest = items.map((i) => i.src.semester).filter(Boolean).sort((a, b) => semesterKey(b) - semesterKey(a))[0];
+  const num = (n) => el("span", { className: "evidence__num", text: n });
+  const few = docCount(lines.map((l) => l.sourceId)) === 1 ? statusLabel("neutral", "user", "선배 1명의 경험이에요") : null;
+  return el("div", { className: "evidence" }, [
+    el("div", { className: "evidence__head" }, [
       el("span", { className: "evidence__summary" }, [
         icon("sparkles"),
         el("span", {}, ["근거 ", num(lines.length), "건 · 보고서 ", num(reports), " · 선배 인터뷰 ", num(interviews), ` · 최근 ${semesterText(latest)}`]),
       ]),
-      el("span", { className: "evidence__side" }, [
-        few,
-        el("span", { className: "evidence__toggle" }, [
-          el("span", { className: "evidence__toggle-closed", text: "펼치기" }),
-          el("span", { className: "evidence__toggle-open", text: "접기" }),
-          icon("chevron-down"),
-        ]),
-      ]),
+      few ? el("span", { className: "evidence__side" }, [few]) : null,
     ]),
-    el("ul", { className: "evidence__list" }, items
-      .slice()
-      .sort((a, b) => semesterKey(b.semester) - semesterKey(a.semester))
-      .map((s) => el("li", { className: "evidence__item" }, [
-        DOC_LABEL[s.docType] || orDash(s.docType), " ", el("span", { className: "evidence__sep", text: "|" }), " ", yearOf(s.semester),
-      ]))),
   ]);
 }
 
