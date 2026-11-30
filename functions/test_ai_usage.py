@@ -36,6 +36,13 @@ lines = [
     json.dumps(["목록"]),
 ]
 
+# 실측 단가(11/27): ₩0.00125·₩0.005/토큰 ÷ ₩1,400/$
+real = ai_usage.summarize([row("2026-11-24T10:00:00", "HCX-005", 1_000_000, 1_000_000)], "2026-11-24")
+expect("HCX 실측 단가: 1M+1M = ₩6,250", abs(real["usd"] * 1400 - 6250) < 1e-6)
+
+# 아래는 단가가 없을 때의 동작부터 본다
+ai_usage.HCX_PRICE = None
+
 s = ai_usage.summarize(lines, DAY)
 expect("Claude 금액 = 2+1+3 = $6.00", abs(s["usd"] - 6.0) < 1e-9)
 expect("Claude 회수 3 (어제 줄 제외)", s["claude_calls"] == 3)
@@ -71,14 +78,14 @@ total, missing = ai_usage.team_total([
 expect("팀 합계 금액·회수", abs(total["usd"] - 1.75) < 1e-9 and total["claude_calls"] == 12 and total["hcx_tokens"] == 1000)
 expect("줄 없는 일지 이름", missing == ["민지"])
 
-# 명령줄: 가짜 로그 파일로
+# 명령줄: 가짜 로그 파일로 (따로 도는 프로세스라 실측 단가 — HCX 1,200+34+800토큰은 $0.00으로 보임)
 tmp = Path(tempfile.mkdtemp())
 log = tmp / "ai-calls.jsonl"
 log.write_text("\n".join(lines), encoding="utf-8")
 here = Path(__file__).resolve().parent
 r = subprocess.run([sys.executable, "-X", "utf8", str(here / "ai_usage.py"), "--log", str(log), "--date", DAY],
                    capture_output=True, text=True, encoding="utf-8")
-expect("명령줄 출력", r.returncode == 0 and r.stdout.strip() == "오늘 내 AI $6.00 (Claude 3회) · HCX 2회 2,034토큰")
+expect("명령줄 출력", r.returncode == 0 and r.stdout.strip() == "오늘 내 AI $6.00 (Claude 3회) · HCX 2회 2,034토큰 $0.00")
 (tmp / "a.md").write_text("오늘 AI: 오늘 내 AI $1.00 (Claude 1회) · HCX 1회 10토큰", encoding="utf-8")
 (tmp / "b.md").write_text("없음", encoding="utf-8")
 r = subprocess.run([sys.executable, "-X", "utf8", str(here / "ai_usage.py"), "--journals", str(tmp / "a.md"), str(tmp / "b.md")],
