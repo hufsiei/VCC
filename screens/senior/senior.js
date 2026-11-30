@@ -402,17 +402,28 @@ function requestControl(s, { block = false } = {}) {
 // 5. 추천 목록 — 처음 3명, 「선배 더 보기」로 3명씩 최대 9명(서버가 정함), 끝나면 안내 문구
 // ---------------------------------------------------------------------------
 
+// 서버 reasons 한 줄이 어떤 일치인지(관심 경험·전공·이중전공·단과대·비교과). 모르는 줄은 null
+function reasonKind(r) {
+  if (r.includes("희망 프로그램")) return "관심 경험";
+  // 「한국외국어대학교 … 함께 이수」는 '대학'도 들어 있어 단과대 검사보다 먼저 본다
+  if (r.includes("이수")) return "비교과";
+  if (r.includes("이중전공")) return "이중전공";
+  if (/과$|학부$|전공$/.test(r.replace(/^같은\s*/, ""))) return "전공";
+  if (r.includes("대학")) return "단과대";
+  return null;
+}
+
+// 화면에 보일 추천 이유: 학과가 같으면 단과대는 당연히 같으므로 「같은 ○○대학」 줄을 뺀다(11/30 민지).
+// 추천 순서·점수는 서버(score.py) 그대로 — 화면 표시만 줄인다
+function shownReasons(reasons) {
+  const list = (reasons || []).filter(Boolean);
+  const sameMajor = list.some((r) => reasonKind(r) === "전공");
+  return sameMajor ? list.filter((r) => reasonKind(r) !== "단과대") : list;
+}
+
 // 서버 reasons(맨 앞은 늘 「희망 프로그램을 경험했어요」) → 일치 칩(관심 경험·전공·이중전공·단과대·비교과)
 function matchChips(reasons) {
-  const chips = [];
-  for (const r of reasons || []) {
-    if (r.includes("희망 프로그램")) chips.push("관심 경험");
-    // 「한국외국어대학교 … 함께 이수」는 '대학'도 들어 있어 단과대 검사보다 먼저 본다
-    else if (r.includes("이수")) chips.push("비교과");
-    else if (r.includes("이중전공")) chips.push("이중전공");
-    else if (/과$|학부$|전공$/.test(r.replace(/^같은\s*/, ""))) chips.push("전공");
-    else if (r.includes("대학")) chips.push("단과대");
-  }
+  const chips = shownReasons(reasons).map(reasonKind).filter(Boolean);
   // 순서는 디자인 규칙 7-④대로(관심 경험 · 전공 · 이중전공 · 단과대 · 비교과)
   const ORDER = ["관심 경험", "전공", "이중전공", "단과대", "비교과"];
   return ORDER.filter((c) => chips.includes(c));
@@ -420,7 +431,7 @@ function matchChips(reasons) {
 
 // 카드의 추천 이유는 한 줄: 첫 이유 + 「외 N개」(아래 일치 칩과 겹치지 않게). 전체 이유는 프로필에서 목록으로
 function reasonText(s) {
-  const reasons = (s.reasons || []).filter(Boolean);
+  const reasons = shownReasons(s.reasons);
   if (!reasons.length) return "희망 프로그램을 경험했어요";
   return reasons.length > 1 ? `${reasons[0]} 외 ${reasons.length - 1}개` : reasons[0];
 }
@@ -635,7 +646,7 @@ function renderProfilePage(s) {
     ]),
     el("section", { className: "card" }, [
       el("h2", { className: "section-title", text: "추천 이유" }),
-      el("ul", { className: "profile-reasons" }, (s.reasons && s.reasons.length ? s.reasons : ["희망 프로그램을 경험했어요"]).map((r) =>
+      el("ul", { className: "profile-reasons" }, (shownReasons(s.reasons).length ? shownReasons(s.reasons) : ["희망 프로그램을 경험했어요"]).map((r) =>
         el("li", {}, [el("span", { className: "ai-mark", attrs: { "aria-hidden": "true" } }, [icon("sparkles")]), el("span", { text: r })]))),
       el("div", { className: "tag-row" }, matchChips(s.reasons).map((c) => el("span", { className: "ai-chip", text: c }))),
     ]),
