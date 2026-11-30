@@ -844,6 +844,23 @@ k1 = nxt([ans(k0, "「이 질문은 누가 보낸 거예요?」")], program=PROG
 expect("[Q-137] 후배 질문: 후배가 남겼다는 답 + 같은 후배 질문", k1.get("reaction") == tell_chat.SERVICE_TEXT["보낸이_후배"]
        and k1.get("junior") and k1.get("questionId") == k0["questionId"])
 
+# [작업 124] 후배 질문에 짧고 뜻 없는 답: 말판정이 부족이면 저장·요약에 안 들어가고 같은 질문을 다시, 짧아도 답이면 들어간다
+tell_chat.drop(S2, PROGRAM)
+w0 = nxt([], program=PROGRAM)
+UW = "꽤 되는 편이에요."
+JUDGE[UW] = {"종류": "부족", "궁금": None}
+w1 = nxt([ans(w0, UW)], program=PROGRAM)
+expect("[124] 부족: 같은 후배 질문·같은 칸 다시, 진행 그대로, 답으로 안 셈", w1.get("heard") == {"kind": "부족", "section": None}
+       and w1.get("questionId") == w0["questionId"] and w1.get("section") == w0["section"]
+       and w1["progress"] == w0["progress"] and not w1.get("done"))
+expect("[124] 부족: 판정 기록만 남고 요약 입력은 빔", tell_chat.load(S2, PROGRAM)["said"].get(
+       tell_chat._said_key(ans(w0, UW))) == {"k": "부족"} and not tell_chat.for_summary(S2, PROGRAM, [ans(w0, UW)]))
+UW2 = "2주요."
+JUDGE[UW2] = {"종류": "답", "궁금": None}
+w2 = nxt([ans(w0, UW), ans(w1, UW2)], program=PROGRAM)
+expect("[124] 짧아도 답이면 답: 요약엔 그 답 하나만", w2.get("heard", {}).get("kind") == "답"
+       and [a["answer"] for a in tell_chat.for_summary(S2, PROGRAM, [ans(w0, UW), ans(w1, UW2)])] == [UW2])
+
 os.environ.pop(tell_chat.FLAG, None)
 interview.askboo.callAI = saved_askboo_call
 interview.callAI = lambda *a, **k: {"ok": False, "text": "", "json": None, "model": "fake", "error": "x"}
