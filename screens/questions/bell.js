@@ -104,4 +104,6 @@ if (currentUser() && document.getElementById("bellBtn")) {
   refreshBell();
   startPolling();
   document.addEventListener("visibilitychange", () => { if (!document.hidden) refreshBell(); });
+  // 뒤로가기로 브라우저가 통째로 기억해 둔 화면에 돌아오면(11/30) 점·탭 숫자만 다시 — 화면 모양·스크롤은 그대로
+  window.addEventListener("pageshow", (e) => { if (e.persisted) refreshBell(); });
 }

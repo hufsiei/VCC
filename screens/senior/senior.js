@@ -13,6 +13,7 @@ import {
   getMessages, previewNickname, checkMessage, sendMessage,
 } from "../../common/data.js";
 import { rememberRequest, localRequests, forgetRequests, unreadOf } from "../questions/bell.js";
+import { cameFromApp } from "../info/back.js";
 
 // ---------------------------------------------------------------------------
 // 0. 로그인 확인
@@ -572,8 +573,9 @@ function go(query) {
   route();
 }
 
+// ←: 이 화면 안에서 들어왔거나 다른 메뉴에서 넘어왔으면 브라우저 뒤로와 같다 — 바로 직전 화면(11/30, 5-2)
 function goBack() {
-  if (movedInside) {
+  if (movedInside || (history.state && history.state.inner) || cameFromApp()) {
     movedInside = false;
     history.back();
   } else {
@@ -606,6 +608,11 @@ document.getElementById("profileBack").addEventListener("click", goBack);
 window.addEventListener("popstate", () => {
   movedInside = false;
   route();
+});
+// 브라우저가 통째로 기억해 둔 화면으로 돌아오면(back.js) 쪽지 상태만 다시 받아 카드 버튼(요청 보냄·쪽지 보기)을 고친다
+window.addEventListener("vcc:restored", async () => {
+  await loadThreads();
+  if (seniorsRes && !views.senior.hidden) renderList(seniorsRes);
 });
 
 // ---------------------------------------------------------------------------
