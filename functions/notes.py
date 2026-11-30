@@ -17,6 +17,7 @@
 #   filter.country·filter.kind를 받고, 비교과 카드는 이수 인원(completedCount) 많은 순
 #   getNote 배운점 문장의 senior = 「선배 A」(노트 안에서만 쓰는 글자, 학과 없음 — PRD 9-1)
 #   [11/23 작업 78] getNote 칸별 summary(notes.json 사전 생성 요약 문단)를 넘기고 newLines(그 뒤 붙은 인터뷰 문장 수)를 붙인다
+#   [11/30 Q-144] getNote 칸별 people {reports, interviews}·노트 questionPeople {questionId: 선배 수} — 숫자만
 #   [11/25 작업 33] 요약 문장마다 lineId(「S-…」, summary_line_id)를 붙이고, reportStatement로 신고된 요약 문장은 뺀다
 #
 # 원문 인용만 한다: 선배가 동의한 문장 그대로 붙이고, 여러 선배의 답을 합치거나 요약하지 않는다(HCX 원칙 v2). AI 없음.
@@ -307,6 +308,27 @@ def _label_lesson_seniors(note, rows):
             ln["senior"] = letters[who]
 
 
+# ── 사람 수 [11/30 Q-144] ─────────────────────────────────────────────
+def _interviewee(r):
+    """인터뷰 문장을 쓴 사람. owner가 없는 행은 같은 경험노트(myNoteId)를, 그것도 없으면 문장 하나를 한 명으로 본다."""
+    return r.get("owner") or r.get("myNoteId") or r["sourceId"]
+
+
+def _add_people(note, rows):
+    """칸별 people과 노트 questionPeople. 보고서·후기는 문서 번호(sourceId 앞부분), 인터뷰는 쓴 사람으로 센다
+    (한 선배의 보고서와 인터뷰는 따로, 11/26 결정). 신고로 숨긴 문장은 rows·lines에 없다. 응답에는 숫자만 넣는다."""
+    row_of = {r["sourceId"]: r for r in rows}
+    for sec in note["sections"]:
+        sids = [ln["sourceId"] for ln in sec["lines"] if ln.get("sourceId")]
+        sec["people"] = {"reports": len({s.split("-")[0] for s in sids if s not in row_of}),
+                         "interviews": len({_interviewee(row_of[s]) for s in sids if s in row_of})}
+    by_question = {}
+    for r in rows:
+        if r.get("answersQuestionId"):
+            by_question.setdefault(r["answersQuestionId"], set()).add(_interviewee(r))
+    note["questionPeople"] = {q: len(who) for q, who in by_question.items()}
+
+
 # ── 서버 함수 ─────────────────────────────────────────────────────────
 def getNote(me, p):
     nid = (p.get("id") or "").strip()
@@ -315,6 +337,7 @@ def getNote(me, p):
     if not note:
         return {"error": "노트를 찾지 못했어요"}
     _label_lesson_seniors(note, rows)
+    _add_people(note, rows)
     note["country"] = _country(note["program"])
     note["kind"] = _org_kind(note["program"])
     note["scrapped"] = nid in _my_scraps(me)

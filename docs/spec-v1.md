@@ -394,15 +394,21 @@ mock은 기억하지 않는다(받은 값을 그대로 돌려주고, 목록·노
   - `summary[].topic`(**생활·지원 칸 요약 문장만**): 코드 키워드 매칭으로 붙이는 소주제 라벨(예: 생활 「주거·교통·음식·행정·사람」). 라벨 세트·표기는 민지가 design-rules 1-2절 용어로 확정(결정요망). 안 잡힌 문장은 필드 생략 → 화면은 라벨 없이 맨 뒤.
   - 화면(민지): `summary`는 문장마다 한 줄 개조식 + 출처 연도 + 「선배 N명」 칩 = 그 요약 문장 `sources`의 **서로 다른 문서 수**(`sourceId` 앞부분 `R149`·`I12` 기준 — `R149-1-1`·`R149-1-3`은 1명). 한 선배의 보고서와 인터뷰는 따로 센다(둘을 이을 칸이 없음). 서버·응답 모양은 그대로(11/26 미리 결정). `topic`은 불릿 묶음 라벨. 신고(`lineId`)·「새로 더해진 선배 이야기」 동작은 그대로.
 - **[11/22] 배운점 `senior`**: 배운점 칸 문장마다 `"senior": "선배 A"`. 글자는 **이 노트 안에서만** 쓰는 것으로, 칸에 처음 나온 선배부터 A·B·C(같은 선배는 같은 글자). 학과는 넣지 않는다 — PRD 9-1(노트가 프로그램 단위라 학과까지 보이면 소수 학과에서 특정됨). 닮은선배 `nickname`과도 같은 글자를 쓰지 않는다(이으면 학과가 드러남). 화면은 「선배 A · 2025」(senior + 출처 연도). 쓴 사람을 모르면 `senior`가 없다 → 출처만.
-- `sources[*].semester`는 그대로 보내고 화면이 연도만 표시한다(0장). 그 칸 `lines`의 서로 다른 사람(`sourceId` 앞부분 `R149`·`I12`) 수가 1이면 화면이 「선배 1명의 경험이에요」 라벨(11/27 미리, 화면에서 셈, 서버 필드 없음).
+- `sources[*].semester`는 그대로 보내고 화면이 연도만 표시한다(0장). 그 칸 `people.reports + people.interviews`가 1이면 화면이 「선배 1명의 경험이에요」 라벨(아래 [11/30]).
+- **[11/30 Q-144·D-12] 사람 수 `people`·`questionPeople`**: 화면이 `sourceId` 앞부분으로 세면 인터뷰 번호(`I-0026`)는 몇 명이든 1명이 되어 서버가 센다(AI 없음).
+  - 칸마다 `sections[].people: { reports, interviews }` — `reports`는 그 칸 보고서·후기의 서로 다른 문서 수(`sourceId` 앞부분 `R149`), `interviews`는 그 칸 인터뷰 문장을 쓴 서로 다른 선배 수(`noteLines`의 `owner`). 빈 칸도 `{ "reports": 0, "interviews": 0 }`. 한 선배의 보고서와 인터뷰는 따로 센다(11/26 결정 유지).
+  - 노트 최상위 `questionPeople: { questionId: 답한 선배 수 }` — 칸과 상관없이 그 질문에 답한(`answersQuestionId`) 서로 다른 선배 수. 답이 보이지 않는 질문은 키가 없고, 하나도 없으면 `{}`.
+  - 둘 다 신고로 숨긴 문장은 빼고 센다. **숫자만** 보낸다 — 학번·`owner`·문장끼리 같은 사람임을 잇는 번호는 넣지 않는다.
+  - 화면: 「선배 1명의 경험이에요」는 칸은 `reports + interviews`가 1일 때, 질문 상세는 `questionPeople` 값이 1일 때. 값이 없으면(재배포 전 서버) 지금처럼 `sourceId`로 센다. 요약 문장 「(선배 N명)」은 `summary[].sources`에 인터뷰가 없어 그대로.
 ```json
 { "id": "N-marburg", "program": "마르부르크필립스대학교", "type": "교환",
   "oneLine": "...", "forWhom": "...", "evidenceCount": 7, "lastSemester": "2026-1", "satisfaction": null, "completedCount": null,
   "country": "독일", "scrapped": true,   // [11/22] listNotes와 같음
   "officialUrl": "https://...",
-  "sections": [ { "name": "지원", "interviewOnly": false,
+  "questionPeople": { "Q-0001": 1 },   // [11/30] 질문별 답한 선배 수
+  "sections": [ { "name": "지원", "interviewOnly": false, "people": { "reports": 1, "interviews": 0 },
                   "lines": [ { "text": "...", "sourceId": "R03-1-1", "lineId": "L-R03-1-1", "official": false } ] },
-                { "name": "생활", "interviewOnly": false,
+                { "name": "생활", "interviewOnly": false, "people": { "reports": 1, "interviews": 1 },
                   "summary": [ { "text": "기숙사는 합격 직후 신청해야 하고 월 300~680유로 사이였어요.", "lineId": "S-3f9a1c0b7e", "sources": ["R03-2-4", "R149-2-4"], "years": [2025, 2026] } ],   // [v2] 작업 78(11/23 P0), 없으면 생략
                   "newLines": 1,   // [11/23] summary 있을 때만: lines 끝 1개가 요약 뒤 인터뷰로 붙은 문장
                   "lines": [ { "text": "...", "sourceId": "R03-2-4", "lineId": "L-R03-2-4", "official": false },
@@ -419,7 +425,7 @@ mock은 기억하지 않는다(받은 값을 그대로 돌려주고, 목록·노
 |---|---|---|
 | 해봤노트 상단·카드 「근거 N건」 | `getNote`·`listNotes` `evidenceCount` | 노트 전체 = 칸별 `lines` 수의 합(보고서 + 동의 인터뷰, 신고로 숨긴 문장 제외) |
 | 공개 동의 시트 「근거 N건 → M건」 | N = `listNotes` `evidenceCount`, M = saveConsent 절 [11/25 작업 35] | 노트 전체(공유 직후 M = 해봤노트 상단) |
-| 칸 근거 블록 「근거 N건 · 보고서 a · 선배 인터뷰 b」 | 그 칸 `sections[].lines` 수(a·b는 `sources[sourceId].docType`로 나눔) | 그 칸 하나 |
+| 칸 근거 블록 「근거 N건 · 보고서 a · 선배 인터뷰 b」 | 그 칸 `sections[].lines` 수(a·b는 사람 수 `people.reports`·`people.interviews`, [11/30]) | 그 칸 하나 |
 
 신고(`reportStatement`)로 보고서 문장을 숨기면 칸에서 빠지고 `evidenceCount`도 같이 준다(숨긴 인터뷰 문장도 마찬가지). 요약 문장(`S-…`) 신고는 문장 수를 바꾸지 않는다. 11/25 시연의 「60→61 vs 64」는 옛 시트 셈(공유하면 인터뷰 1건 +1)이 원인이었고 11/25 작업 35에서 문장 수 기준으로 고쳤다.
 `official: true`인 문장(학점 인정·장학금·자격 요건·선발 기준 같은 규정성 진술)은 화면이 "개인 경험이에요" 표시 + `officialUrl` 링크를 붙인다.
