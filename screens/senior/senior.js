@@ -195,9 +195,9 @@ function activityRow() {
     ]);
   }
   if (!list.length) {
+    // 어떻게 활동이 생기는지와 버튼은 아래 목록 자리 안내(pickGuide)에 둔다(11/30)
     return el("div", { className: "activity-state" }, [
       el("p", { className: "activity-state__text", text: "아직 확인한 활동이 없어요." }),
-      el("a", { className: "link-more", text: "해봤노트 둘러보기 ›", attrs: { href: "../note/" } }),
     ]);
   }
   const track = el("div", { className: "activity-track", attrs: { id: "activityTrack", role: "group", "aria-label": `${CATEGORY_NAME[currentCat]} 세부 활동` } },
@@ -286,10 +286,42 @@ function renderListArea() {
   if (locked) { renderLocked(locked); return; }
   if (!currentNoteId) {
     listArea.setAttribute("aria-busy", "false");
-    listArea.replaceChildren();
+    listArea.replaceChildren(...pickGuide());
+    drawIcons();
     return;
   }
   loadSeniors(false);
+}
+
+// 활동을 고르기 전 목록 자리 안내(11/30 민지 — 전에는 비어 있어 무엇을 해야 할지 몰랐다). 빈 화면 6-4 모양
+//   ① 확인한 활동이 하나도 없음(고른 분야 또는 전체) → 활동이 생기는 길 + 해봤노트 둘러보기 / BOO에게 물어보기
+//   ② 분야를 아직 안 고름 → 분야·활동을 고르라는 안내
+//   ③ 분야는 골랐고 활동이 있음 → 한 줄 안내
+function pickGuide() {
+  if (activityError) return []; // 활동 목록을 못 받았으면 위 줄의 오류·다시 시도만
+  const hasAny = CAT_ORDER.some((c) => activitiesOf(c).length > 0);
+  const empty = currentCat ? activitiesOf(currentCat).length === 0 : !hasAny;
+  const box = (title, text, actions) => el("div", { className: "state-box" }, [
+    el("img", { className: "boo-illust", attrs: { src: "../../assets/boo-portrait.png", alt: "BOO" } }),
+    el("p", { className: "state-box__title", text: title }),
+    el("p", { className: "sub", text }),
+    actions ? el("div", { className: "detail-actions" }, actions) : null,
+  ]);
+  if (empty) {
+    const name = currentCat ? `${CATEGORY_NAME[currentCat]} ` : "";
+    return [box(
+      `아직 확인한 ${name}활동이 없어요`,
+      "해봤노트에서 프로그램을 열어 보면 여기에 활동이 생기고, 그 활동을 해 본 선배를 추천해 드려요. 어떤 프로그램이 있는지 모르겠다면 BOO에게 물어보세요.",
+      [
+        el("a", { className: "btn btn--secondary btn--block", text: "해봤노트 둘러보기", attrs: { href: currentCat ? `../note/?cat=${currentCat}` : "../note/" } }),
+        el("a", { className: "btn btn--text", text: "BOO에게 물어보기", attrs: { href: "../talk/?mode=ask" } }),
+      ],
+    )];
+  }
+  if (!currentCat) {
+    return [box("관심 경험을 골라 주세요", "위에서 분야를 고르고 확인한 활동을 하나 고르면, 그 활동을 해 본 선배를 추천해 드려요.")];
+  }
+  return [el("p", { className: "sub pick-hint" }, [icon("info"), el("span", { text: "위에서 활동을 하나 고르면 그 활동을 해 본 선배가 보여요." })])];
 }
 
 // ---------------------------------------------------------------------------
