@@ -213,5 +213,51 @@ expect("세 필드는 길이 상한으로 자름", [len(cut[k]) for k in ("react
        == [MAX_DRAFT_REACTION, MAX_DRAFT_LABEL, MAX_DRAFT_LABEL])
 expect("초안은 본인만", getInterviewDraft(JUNIOR, {"program": PROGRAM}) == {"answers": []})
 
+# 9) [작업 125] append로 다시 저장해도 같은 칸의 같은 문장은 한 번만(myNote·publicDraft 둘 다)
+DUP = "H0033"
+TIP = "서류는 미리 챙기는 게 좋아요."
+again_a = [{"section": "생활", "question": "어땠어요?", "answer": TIP}]
+f1 = interview.summarizeInterview(DUP, {"program": PROGRAM, "transcript": again_a})
+fid = f1["myNoteId"]
+old_line = f1["publicDraft"]["sections"][0]["lines"][0]
+saveConsent(DUP, {"draftId": f1["draftId"], "consent": True})
+src_before = [r["sourceId"] for r in store.load("noteLines", []) if r.get("myNoteId") == fid]
+q3 = add_question(JUNIOR, "마르부르크 서류는 뭘 챙겨요?", program=PROGRAM, section="생활", status="hold")
+OTHER_TEXT = "버스는 학생증을 보여 주고 탔어요."
+f2 = interview.summarizeInterview(DUP, {"program": PROGRAM, "append": True, "transcript": [
+    {"section": "생활", "question": "서류는요?", "answer": f" {TIP} ", "questionId": q3},   # 같은 글(앞뒤 띄어쓰기만 다름)
+    {"section": "생활", "question": "버스는요?", "answer": OTHER_TEXT},                     # 글이 다른 문장
+    {"section": "비용", "question": "비용은요?", "answer": TIP}]})                          # 다른 칸의 같은 글
+_, rec_f = find_my_note(DUP, PROGRAM)
+
+
+def by_section(note):
+    return {s["name"]: [" ".join(ln["text"].split()) for ln in s["lines"]] for s in note["sections"]}
+
+
+for part in ("myNote", "publicDraft"):
+    got_f = by_section(rec_f[part])
+    expect(f"{part}: 같은 칸의 같은 문장은 한 번만", len(got_f["생활"]) == 2)
+    expect(f"{part}: 다른 칸의 같은 글은 그대로", len(got_f["비용"]) == 1)
+    expect(f"{part} 응답: 붙인 문장만 new",
+           [bool(ln.get("new")) for s in f2[part]["sections"] if s["name"] == "생활" for ln in s["lines"]] == [False, True])
+expect("글이 다른 문장은 붙음", by_section(rec_f["publicDraft"])["생활"] == [TIP, OTHER_TEXT])
+kept = next(s for s in rec_f["publicDraft"]["sections"] if s["name"] == "생활")["lines"][0]
+expect("기존 문장 lineId 그대로", kept["lineId"] == old_line["lineId"])
+row_f = getMyNote(DUP, {"id": fid})
+expect("기존 문장 공유 상태 그대로", next(s for s in row_f["sections"] if s["name"] == "생활")["lines"][0]["shared"] is True)
+c_f = saveConsent(DUP, {"draftId": f2["draftId"], "consent": True})
+expect("뺀 문장이 답한 후배 질문은 기존 문장으로 answered", c_f["answered"] == [q3])
+expect("다시 공유: 기존 sourceId 유지", set(src_before) <= {r["sourceId"] for r in store.load("noteLines", [])
+                                                  if r.get("myNoteId") == fid})
+
+# 선배가 공개 문장을 고친 뒤 같은 답을 또 들려줘도 처음 AI 문장(aiText)으로 알아본다 + 전부 겹치면 아무것도 안 붙음
+saveConsent(DUP, {"draftId": f2["draftId"], "consent": True,
+                  "edits": {"changed": [{"lineId": old_line["lineId"], "text": "서류는 한 달 전에 챙겼어요."}]}})
+f3 = interview.summarizeInterview(DUP, {"program": PROGRAM, "append": True, "transcript": again_a})
+expect("고친 문장과 같은 원래 문장은 다시 붙지 않음", not any(
+    ln.get("new") for part in ("myNote", "publicDraft") for s in f3[part]["sections"] for ln in s["lines"])
+    and len(by_section(f3["publicDraft"])["생활"]) == 2 and len(by_section(f3["myNote"])["생활"]) == 2)
+
 print(f"\n{len(fails)}건 실패" if fails else "\n모두 통과")
 sys.exit(1 if fails else 0)
