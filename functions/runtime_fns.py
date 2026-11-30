@@ -642,6 +642,43 @@ def _merge_sections(old, new, order):
     return {"sections": [{"name": n, "lines": lines[n]} for n in names]}
 
 
+def _drop_repeats(old_mine, old_pub, mine, pub):
+    """[작업 125] 이어 쓰기에서 같은 칸에 이미 있는 문장은 새로 붙이지 않는다(11/28 실서버: 팁 칸에 같은 글 두 번).
+    같음은 공개 문장 글로 본다(띄어쓰기 차이는 무시, 선배가 고친 문장은 처음 AI 문장 aiText도). 내 경험노트와 공개 초안은
+    칸 안 순번으로 짝이라 함께 뺀다. 새 mine·pub을 그 자리에서 줄인다(summarizeInterview의 new 표시가 이 값을 센다).
+    뺀 문장이 후배 질문의 답이었고 기존 문장에 질문이 없으면 questionId만 기존 문장으로 옮긴다(lineId·글은 그대로)."""
+    def lines_of(note, name):
+        return next((s.get("lines", []) for s in (note or {}).get("sections", []) if s["name"] == name), [])
+
+    def key(text):
+        return " ".join(str(text or "").split())
+
+    for sec in pub.get("sections", []):
+        name = sec["name"]
+        mine_sec = next((s for s in mine.get("sections", []) if s["name"] == name), {"lines": []})
+        old_m, seen = lines_of(old_mine, name), {}
+        for i, ln in enumerate(lines_of(old_pub, name)):
+            pair = (ln, old_m[i] if i < len(old_m) else None)
+            for k in ("text", "aiText"):
+                if ln.get(k):
+                    seen.setdefault(key(ln[k]), pair)
+        kept_pub, kept_mine = [], []
+        for ln, m in zip(sec.get("lines", []), mine_sec["lines"]):
+            same = seen.get(key(ln.get("text")))
+            if same is None:
+                seen[key(ln.get("text"))] = (ln, m)
+                kept_pub.append(ln)
+                kept_mine.append(m)
+                continue
+            if ln.get("answersQuestionId") and not same[0].get("answersQuestionId"):
+                for target in same:
+                    if target is not None:
+                        target.update({k: ln[k] for k in ("answersQuestionId", "asked") if ln.get(k)})
+        sec["lines"], mine_sec["lines"] = kept_pub, kept_mine
+    for note in (mine, pub):
+        note["sections"] = [s for s in note.get("sections", []) if s.get("lines")]
+
+
 def save_my_note(me, program, draft_id, my_note, public_draft, answered=0, asked=None, append=False,
                  asked_depth=None):
     """summarizeInterview(작업 21)가 부른다. 같은 사람·같은 프로그램이면 같은 myNoteId를 갱신.
@@ -649,6 +686,7 @@ def save_my_note(me, program, draft_id, my_note, public_draft, answered=0, asked
     [v2 작업 90] asked = 이번 인터뷰에서 물은 질문 글. [작업 108] asked_depth = 물은 깊이 질문 번호(interview.DEPTH_QUESTIONS)
     — interviewNext가 깊이 질문을 다시 묻지 않게 이 번호로 대조한다(문구가 바뀌어도 그대로).
     append=True면 기존 myNote·publicDraft를 지우지 않고 칸 뒤에 덧붙이고(asked·askedDepth도 합침), 아니면 통째로 바꾼다.
+    덧붙일 때 같은 칸의 같은 문장은 뺀다(_drop_repeats — 받은 my_note·public_draft도 붙인 것만 남는다).
     돌려주는 값: myNoteId. 합친 결과는 find_my_note로 읽는다."""
     with store.lock():
         notes = store.load("myNotes", {})
@@ -658,6 +696,7 @@ def save_my_note(me, program, draft_id, my_note, public_draft, answered=0, asked
         asked, asked_depth = list(asked or []), list(asked_depth or [])
         if append and old:
             order = notes_frame(program)
+            _drop_repeats(old.get("myNote"), old.get("publicDraft"), my_note, public_draft)
             my_note = _merge_sections(old.get("myNote"), my_note, order)
             public_draft = _merge_sections(old.get("publicDraft"), public_draft, order)
             asked = list(dict.fromkeys(list(old.get("asked") or []) + asked))
