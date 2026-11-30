@@ -681,10 +681,12 @@
       "kind": null,
       "scrapped": true,
       "officialUrl": "https://example.com/hufs/exchange",
+      "questionPeople": { "Q-0001": 1 },
       "sections": [
         {
           "name": "지원",
           "interviewOnly": false,
+          "people": { "reports": 1, "interviews": 0 },
           "lines": [
             {
               "text": "출국 3학기 전부터 TestDaF를 준비했다는 후기가 많아요.",
@@ -703,6 +705,7 @@
         {
           "name": "학점",
           "interviewOnly": false,
+          "people": { "reports": 1, "interviews": 0 },
           "summary": [
             { "text": "현지에서 들은 과목은 학과 승인을 받으면 학점으로 인정돼요.", "lineId": "S-0344e9c1ea", "sources": ["R03-2-1"], "years": [2025], "official": true }
           ],
@@ -719,6 +722,7 @@
         {
           "name": "비용",
           "interviewOnly": false,
+          "people": { "reports": 3, "interviews": 0 },
           "summary": [
             { "text": "월세를 포함해 한 달에 110만~140만 원 정도 썼어요.", "lineId": "S-2234eea080", "sources": ["R277-2-6", "R213-2-6", "R209-2-6"], "years": [2025, 2026], "official": false },
             { "text": "정착 초기 비용은 생활비와 따로 들어요.", "lineId": "S-c618678991", "sources": ["R213-2-6"], "years": [2026], "official": false }
@@ -748,6 +752,7 @@
         {
           "name": "생활",
           "interviewOnly": false,
+          "people": { "reports": 1, "interviews": 2 },
           "summary": [
             { "text": "기숙사는 합격 통보를 받은 직후 바로 신청해야 자리가 남아요.", "lineId": "S-f5e7e94a53", "sources": ["R03-1-2"], "years": [2025], "official": false }
           ],
@@ -778,6 +783,7 @@
         {
           "name": "팁",
           "interviewOnly": false,
+          "people": { "reports": 1, "interviews": 0 },
           "lines": [
             {
               "text": "출국 전에 현지 은행 계좌와 교통권 정보를 미리 알아 두면 편해요.",
@@ -790,6 +796,7 @@
         {
           "name": "배운점",
           "interviewOnly": true,
+          "people": { "reports": 0, "interviews": 1 },
           "lines": [
             {
               "text": "\"낯선 행정 절차를 혼자 끝까지 처리하는 법을 배웠어요.\"",
@@ -873,10 +880,12 @@
       "kind": "KOTRA 해외무역관",
       "scrapped": false,
       "officialUrl": "https://example.com/hufs/intern",
+      "questionPeople": {},
       "sections": [
         {
           "name": "지원동기",
           "interviewOnly": false,
+          "people": { "reports": 1, "interviews": 0 },
           "lines": [
             {
               "text": "전공 외국어를 무역 실무에서 써 보고 싶어서 지원했다는 후기가 있어요.",
@@ -890,6 +899,7 @@
         {
           "name": "업무내용",
           "interviewOnly": false,
+          "people": { "reports": 1, "interviews": 0 },
           "lines": [
             {
               "text": "해외 바이어 자료를 번역하고 정리하는 일을 주로 맡았어요.",
@@ -903,6 +913,7 @@
         {
           "name": "배운점",
           "interviewOnly": false,
+          "people": { "reports": 1, "interviews": 0 },
           "lines": [
             {
               "text": "무역 용어와 문서 흐름을 익힌 것이 가장 도움이 됐다고 해요.",
@@ -917,11 +928,13 @@
         {
           "name": "지원·선발",
           "interviewOnly": true,
+          "people": { "reports": 0, "interviews": 0 },
           "lines": []
         },
         {
           "name": "근무조건",
           "interviewOnly": true,
+          "people": { "reports": 0, "interviews": 0 },
           "lines": []
         }
       ],
@@ -957,15 +970,18 @@
       "kind": null,
       "scrapped": false,
       "officialUrl": "https://job.hufs.ac.kr/job/main/index.do",
+      "questionPeople": {},
       "sections": [
         {
           "name": "활동내용",
           "interviewOnly": false,
+          "people": { "reports": 0, "interviews": 0 },
           "lines": []
         },
         {
           "name": "배운점",
           "interviewOnly": false,
+          "people": { "reports": 0, "interviews": 0 },
           "lines": []
         }
       ],

@@ -302,5 +302,54 @@ expect("검색 오타 「마르브루크」", found("마르브루크") == ["N-ma
 expect("「함부르크」는 마르부르크로 잡지 않음", "N-marburg" not in found("함부르크"))
 expect("3글자 말 「말라고」는 0건", found("말라고") == [])
 
+# [11/30 Q-144] 사람 수: 인터뷰는 owner, 보고서·후기는 문서 번호로 센다. 숫자만 보낸다
+PN = {"id": "N-people", "program": PROGRAM, "type": "교환", "evidenceCount": 4, "lastSemester": "2025-1",
+      "sections": [{"name": n, "interviewOnly": False, "lines": [
+          {"text": f"{s} 문장", "sourceId": s, "lineId": "L-" + s, "official": False} for s in ids]}
+          for n, ids in (("지원", ["R901-1-1", "R901-1-2", "R902-1"]), ("비용", ["R901-2-1"]), ("생활", []), ("팁", []),
+                         ("배운점", []))], "sources": {}}
+notes.NOTES["N-people"] = PN
+
+
+def people_row(sid, sec, owner, qid=None):
+    return {"noteId": "N-people", "program": PROGRAM, "section": sec, "text": f"{sid} 문장", "sourceId": sid,
+            "semester": "2025-1", "official": False, "owner": owner, "myNoteId": "M-" + owner, "at": sid,
+            **({"answersQuestionId": qid} if qid else {})}
+
+
+def people_note():
+    n = notes.getNote(JUNIOR, {"id": "N-people"})
+    return n, {s["name"]: (s["people"]["reports"], s["people"]["interviews"]) for s in n["sections"]}
+
+
+n, pp = people_note()
+expect("Q-144 보고서만: 문서 2건·1건, 인터뷰 0", pp["지원"] == (2, 0) and pp["비용"] == (1, 0))
+expect("Q-144 0건 칸은 {0,0}, 답 없으면 questionPeople {}", pp["생활"] == (0, 0) and n["questionPeople"] == {})
+store.load("noteLines", []).extend([
+    people_row("I-9001", "생활", SENIOR, "Q-9001"), people_row("I-9002", "생활", SENIOR, "Q-9001"),   # 1명 2문장
+    people_row("I-9003", "팁", SENIOR, "Q-9002"), people_row("I-9004", "팁", OTHER, "Q-9002"),        # 2명 1문장씩
+    people_row("I-9005", "비용", SENIOR), people_row("I-9006", "비용", OTHER, "Q-9001")])
+n, pp = people_note()
+expect("Q-144 선배 1명이 2문장 = 1명", pp["생활"] == (0, 1))
+expect("Q-144 선배 2명이 1문장씩 = 2명", pp["팁"] == (0, 2))
+expect("Q-144 보고서와 인터뷰는 따로 셈", pp["비용"] == (1, 2) and pp["지원"] == (2, 0))
+expect("Q-144 질문별 답한 선배 수는 칸을 넘어 사람으로", n["questionPeople"] == {"Q-9001": 2, "Q-9002": 2})
+dump = json.dumps(n, ensure_ascii=False)
+expect("Q-144 응답에 학번·owner·myNoteId 없음",
+       not any(w in dump for w in (SENIOR, OTHER, '"owner"', "myNoteId")))
+expect("Q-144 문장에는 사람 값이 붙지 않음", not any(
+    set(ln) - {"text", "sourceId", "lineId", "official", "asked", "answersQuestionId", "senior"}
+    for s in n["sections"] for ln in s["lines"]))
+expect("Q-144 사전 생성 노트는 바뀌지 않음", "questionPeople" not in PN and not any("people" in s for s in PN["sections"]))
+for lid in ("L-I-9004", "L-R902-1", "L-I-9001"):
+    reportStatement(JUNIOR, {"lineId": lid, "reason": "기타"})
+n, pp = people_note()
+expect("Q-144 신고 뒤: 숨긴 문장은 빼고 셈", pp["팁"] == (0, 1) and pp["지원"] == (1, 0))
+expect("Q-144 신고 뒤: 남은 문장이 있는 선배는 그대로", pp["생활"] == (0, 1))
+expect("Q-144 신고 뒤 질문별 수", n["questionPeople"] == {"Q-9001": 2, "Q-9002": 1})
+reportStatement(JUNIOR, {"lineId": "L-I-9003", "reason": "기타"})
+expect("Q-144 다 숨긴 질문은 키 없음", people_note()[0]["questionPeople"] == {"Q-9001": 2})
+del notes.NOTES["N-people"]
+
 print(f"\n{len(fails)}건 실패" if fails else "\n모두 통과")
 sys.exit(1 if fails else 0)
