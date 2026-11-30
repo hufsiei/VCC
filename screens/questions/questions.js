@@ -11,6 +11,7 @@ import {
   deleteQuestion, updateQuestion,
 } from "../../common/data.js";
 import { isUnread, markSeen, refreshBell, onBell, unreadOf, threadHasNews } from "./bell.js";
+import { cameFromApp } from "../info/back.js";
 import { setupMessages, renderMessagesTab, openThread, stopPolling, allThreads, loadThreads, openConfirm } from "./messages.js";
 
 // ---------------------------------------------------------------------------
@@ -137,14 +138,17 @@ function inboxUrl() {
 }
 
 function go(query) {
-  inboxScrollY = window.scrollY;
+  if (!document.getElementById("viewInbox").hidden) inboxScrollY = window.scrollY; // 알림 목록에서 갈 때는 보관함 스크롤을 덮지 않는다
   movedInside = true;
   history.pushState({ inner: true }, "", `${location.pathname}?tab=${currentTab}&${query}`);
   route();
 }
 
+// ←: 이 화면 안에서 들어왔거나 다른 메뉴(인터BOO·해봤노트·닮은선배)에서 넘어왔으면 브라우저 뒤로와 같다 — 바로 직전 화면(11/30, 5-2)
+// 주소로 바로 들어왔으면(알림 링크·새 탭) 돌아갈 곳이 없으니 보관함 1단계로
+// history.state.inner: 이 화면 안에서 만든 기록(go·알림 열기) — 뒤로가기로 다시 온 화면도 앞에 보관함 기록이 있다
 function goBack() {
-  if (movedInside) {
+  if (movedInside || (history.state && history.state.inner) || cameFromApp()) {
     movedInside = false;
     history.back();
   } else {
@@ -186,15 +190,24 @@ function route() {
   } else {
     show("inbox");
     document.title = "내 보관함 · 외대人사이드";
+    // 뒤로가기로 온 주소의 탭으로(알림 → 쪽지 대화 → ← → ← 처럼 중간에 탭이 바뀌었어도 그때 보던 탭)
+    const tab = params.get("tab");
+    if (tab && tab !== currentTab) selectTab(tab, { updateUrl: false });
     if (inbox && currentTab === "messages") renderPanel(); // 대화에서 돌아오면 상태·안 읽음이 바뀌었을 수 있음
     window.scrollTo(0, inboxScrollY);
   }
 }
 
 for (const btn of document.querySelectorAll("[data-back]")) btn.addEventListener("click", goBack);
-document.getElementById("bellBtn").addEventListener("click", () => {
-  inboxScrollY = window.scrollY;
+// 종: 이 화면 안에서 알림 목록을 연다. 기록에 inner 표시를 달아 뒤로가기로 다시 와도 ←가 보던 탭으로 돌아가게(11/30)
+// (#alerts 주소 이동만 하면 브라우저가 popstate를 먼저 보내 「안에서 들어옴」 표시가 지워진다)
+document.getElementById("bellBtn").addEventListener("click", (e) => {
+  e.preventDefault();
+  if (location.hash === "#alerts") return;
+  if (!views.inbox.hidden) inboxScrollY = window.scrollY;
   movedInside = true;
+  history.pushState({ inner: true }, "", `${inboxUrl()}#alerts`);
+  route();
 });
 window.addEventListener("popstate", () => {
   movedInside = false;
@@ -566,21 +579,17 @@ async function renderAlerts() {
         const row = el("a", { className: cls, attrs: { href: `?tab=questions&question=${encodeURIComponent(a.questionId)}` } }, inner);
         row.addEventListener("click", (e) => {
           e.preventDefault();
-          currentTab = "questions";
-          history.replaceState(null, "", inboxUrl()); // ← 하면 알림이 아니라 질문함으로
-          movedInside = false;
+          currentTab = "questions"; // ←는 바로 직전 화면인 알림 목록으로(11/30 — 전에는 질문함으로)
           go(`question=${encodeURIComponent(a.questionId)}`);
         });
         return row;
       }
-      // 쪽지 알림(「쪽지 요청이 왔어요」·「선배가 아직 못 봤어요…」·새 쪽지)은 그 대화로 바로 — ← 하면 쪽지 탭으로(11/24)
+      // 쪽지 알림(「쪽지 요청이 왔어요」·「선배가 아직 못 봤어요…」·새 쪽지)은 그 대화로 바로 — ← 하면 알림 목록으로(11/30, 바로 직전 화면)
       if (a.threadId) {
         const row = el("a", { className: cls, attrs: { href: `?tab=messages&thread=${encodeURIComponent(a.threadId)}` } }, inner);
         row.addEventListener("click", (e) => {
           e.preventDefault();
-          selectTab("messages", { updateUrl: false });
-          history.replaceState(null, "", inboxUrl());
-          movedInside = false;
+          selectTab("messages", { updateUrl: false }); // ←는 알림 목록으로(11/30)
           go(`thread=${encodeURIComponent(a.threadId)}`);
         });
         return row;

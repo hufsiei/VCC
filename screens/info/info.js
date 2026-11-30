@@ -7,6 +7,7 @@
 // 쓰는 법: index.html 헤더에 #infoBtn을 두고 <script type="module" src="../info/info.js"></script>
 
 import { getRoadmap } from "../../common/data.js";
+import "./back.js"; // 뒤로가기 공통 처리(스크롤 기억·로그아웃 뒤 막기) — 네 화면이 이 파일을 불러오므로 여기서 함께(11/30)
 
 const TITLE = "후속 개발 및 확장방안";
 

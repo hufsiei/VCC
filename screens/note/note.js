@@ -3,6 +3,7 @@
 // 규칙: 데이터는 common/data.js 함수로만, 화면 글은 textContent로만(innerHTML 금지), 색은 style.css 변수만.
 
 import { currentUser, listNotes, getNote, scrapNote, saveQuestion, reportStatement } from "../../common/data.js";
+import { cameFromApp } from "../info/back.js";
 
 // ---------------------------------------------------------------------------
 // 0. 로그인 확인
@@ -1003,11 +1004,13 @@ function route() {
 restoreFilters(new URLSearchParams(location.search));
 
 document.getElementById("detailBack").addEventListener("click", () => {
-  if (cameFromList) {
+  if (cameFromList || (history.state && history.state.noteId)) { // noteId: 목록에서 연 상세(openDetail) — 뒤로가기로 다시 와도 앞에 목록 기록이 있다
     cameFromList = false;
     history.back(); // popstate → route() → 목록(필터·스크롤 그대로)
+  } else if (cameFromApp()) {
+    history.back(); // 인터BOO·내 보관함·닮은선배에서 넘어왔으면 그 화면으로(11/30, 5-2 — 바로 직전 화면)
   } else {
-    // 인터BOO 링크 등으로 바로 들어온 경우: 목록으로
+    // 주소로 바로 들어온 경우(새 탭·북마크): 돌아갈 곳이 없으니 목록으로
     history.replaceState(null, "", location.pathname);
     showList();
   }
