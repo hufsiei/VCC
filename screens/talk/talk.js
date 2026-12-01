@@ -1039,6 +1039,7 @@ const tell = {
   answers: [],     // spec: [{section, question, answer, questionId?, skipped?}]
   step: null,      // 마지막 interviewNext 응답
   pending: 0,      // pendingQuestions
+  startAnswers: 0, // [12/1 #433-1] 이번에 들어왔을 때 이미 있던 답 수(「이어서 하기」면 불러온 지난 답 수) — 안내 라벨 기준
   covered: [],     // [v2] 보고서가 이미 채워 묻지 않은 칸(interviewNext covered)
   extra: null,     // 질문이 끝난 뒤 「이어서 쓰기」로 고른 칸 이름
   experiences: [], // 이수 기록에서 고를 수 있는 경험(9절 복원 때 선택 말풍선을 다시 그림)
@@ -1194,6 +1195,7 @@ function draftOffer(prev) {
           }
           replayAt = null;
           tell.answers = prev;
+          tell.startAnswers = prev.length;
           saveKeep();
           askNext();
         },
@@ -1338,11 +1340,12 @@ function applyChat(res) {
 }
 
 // 첫 화면 안내(7-①): pendingQuestions ≥ 1이면 「후배 N명이 이 경험을 기다리고 있어요」
+// [12/1 #433-1] 「이어서 하기」는 지난 답을 불러오므로 0개가 아니다 — 이번에 새로 답하기 전까지 보인다
 // [v2 작업 90] 내 경험노트가 이미 있으면 「이어서 들려주기」 — 지난 이야기는 지우지 않고 덧붙인다(summarizeInterview append)
 function renderNotice() {
   tellNotice.replaceChildren(...[
     tell.resumed ? statusLabel("info", "info", "이어서 들려주기 · 지난 이야기에 덧붙여요") : null,
-    tell.pending > 0 && tell.answers.length === 0
+    tell.pending > 0 && tell.answers.length <= tell.startAnswers
       ? statusLabel("info", "info", `후배 ${tell.pending}명이 이 경험을 기다리고 있어요`)
       : null,
   ].filter(Boolean));
@@ -1582,7 +1585,7 @@ function saveKeep() {
   try {
     const t = tell.program && !tell.summarized
       ? {
-          program: tell.program, answers: tell.answers, step: tell.step, pending: tell.pending, covered: tell.covered,
+          program: tell.program, answers: tell.answers, step: tell.step, pending: tell.pending, startAnswers: tell.startAnswers, covered: tell.covered,
           extra: tell.extra, experiences: tell.experiences, log: tell.log, waiting: tell.waiting, resumed: tell.resumed,
           chat: tell.chat,
         }
@@ -1636,6 +1639,7 @@ function restoreTell(kept) {
   if (!kept.program || !kept.program.name) return;
   Object.assign(tell, {
     started: true, program: kept.program, step: kept.step || null, pending: kept.pending || 0,
+    startAnswers: Number(kept.startAnswers) || 0,
     answers: Array.isArray(kept.answers) ? kept.answers : [], covered: Array.isArray(kept.covered) ? kept.covered : [],
     extra: kept.extra || null, experiences: Array.isArray(kept.experiences) ? kept.experiences : [],
     log: Array.isArray(kept.log) ? kept.log : [], waiting: !!kept.waiting, resumed: !!kept.resumed, chat: !!kept.chat,
@@ -1682,7 +1686,7 @@ function resumeMessage() {
 function restartTell() {
   if (tell.busy) return;
   Object.assign(tell, {
-    started: false, program: null, answers: [], step: null, pending: 0, covered: [], extra: null, log: [], waiting: false, summarized: false, chat: false,
+    started: false, program: null, answers: [], step: null, pending: 0, startAnswers: 0, covered: [], extra: null, log: [], waiting: false, summarized: false, chat: false,
   });
   tellChat.replaceChildren();
   chipsBox.hidden = true;
