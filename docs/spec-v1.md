@@ -59,7 +59,7 @@
 
 - 로컬: 저장소 폴더에서 `python functions/serve_screens.py` → `http://localhost:8000/screens/login/` (127.0.0.1만, 11/24 `http.server`에서 바꿈)
 - 미리 개발 서버(미리 PC만): `functions/local_fn.py` → `http://localhost:8787`
-- 공개 주소(GitHub Pages, 11/20 작업 80): https://hufsiei.github.io/VCC/screens/login/
+- 공개 주소(GitHub Pages, 11/20 작업 80 · 12/1 저장소 이름 hufsinside로 변경): https://hufsiei.github.io/hufsinside/screens/login/ (짧은 주소 https://hufsiei.github.io/hufsinside/ — 루트 index.html이 로그인으로 넘김)
 
 ### 2-1. 쓰기 저장소 (작업 51, 11/16 결정)
 

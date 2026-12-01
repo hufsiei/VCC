@@ -17,7 +17,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 DATA = ROOT / "data"
-PAGES = "https://hufsiei.github.io/VCC/"
+PAGES = "https://hufsiei.github.io/hufsinside/"
 PAGE_FILES = ["screens/login/", "common/style.css", "common/data.js", "common/mock-data.json"]
 
 
