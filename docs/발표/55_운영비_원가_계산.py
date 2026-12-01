@@ -3,6 +3,7 @@
 #   경로를 빼면 C:/dev/VCC/functions/logs/ai-calls.jsonl. AI를 부르지 않는다(로그 집계·산수만).
 # 설명·출처는 같은 폴더 55_운영비_원가_미리.md.
 import collections
+import datetime
 import json
 import sys
 
@@ -27,6 +28,7 @@ PRICE = {"sonnet": (2.0, 10.0, 2.5, 0.10), "opus": (4.0, 20.0, 5.0, 0.20)}
 
 # ── 인터뷰 1회 호출 수 ──────────────────────────────────────────
 IV_TASKS = ("충분판정", "꼬리질문", "요약", "1인칭", "일치검사")   # functions/ai.py PROVIDER 작업명
+IV_NEAR = 60   # 요약·일치검사는 1인칭 호출과 이 초 안에 있는 것만 인터뷰로 센다(평가·단독 시험 호출 제외)
 IV_DAYS = ("2026-11-22", "2026-11-24")   # 요약=Sonnet·일치검사=Opus로 바뀐 뒤(11/22~), 이 PC 로컬 실행
 # 상한: 교환·파견 6칸을 다 묻고, 칸마다 꼬리질문은 절반, 요약 문장 3개를 모두 일치검사
 IV_HIGH = {"충분판정": 6, "꼬리질문": 3, "요약": 6, "1인칭": 1, "일치검사": 18}
@@ -36,45 +38,69 @@ def family(model):
     return "hcx" if "HCX" in model else ("opus" if "opus" in model else "sonnet")
 
 
+HCX_WON = (0.00125, 0.005)   # HCX-005 원/토큰(입력, 출력), NCP Billing 실측(11/27, 문서 7절). 크레딧 차감, 부가세 별도
+
+
+def hcx_won(tok):
+    return tok["in"] * HCX_WON[0] + tok["out"] * HCX_WON[1]
+
+
 def usd(tok, fam):
     if fam == "hcx":
-        return 0.0   # 크레딧 차감, 단가 미확인 — 원에 넣지 않고 호출 수로 따로 센다
+        return 0.0   # 크레딧 차감 — Claude 원가에 더하지 않고 hcx_won으로 따로 계산
     pi, po, pw, pr = PRICE[fam]
     return (tok["in"] * pi + tok["out"] * po + tok.get("cw", 0) * pw + tok.get("cr", 0) * pr) / 1e6
 
 
+rows_log = [json.loads(x) for x in open(LOG, encoding="utf-8")]
+at = lambda d: datetime.datetime.fromisoformat(d["at"])
+ends = [at(d) for d in rows_log if d["작업"] == "1인칭" and d["ok"] and IV_DAYS[0] <= d["at"][:10] <= IV_DAYS[1]]
 iv = collections.defaultdict(collections.Counter)
 full = collections.Counter()
-for line in open(LOG, encoding="utf-8"):
-    d = json.loads(line)
+pick = collections.Counter()
+skipped = collections.Counter()
+for d in rows_log:
     day = d["at"][:10]
     if d["작업"] in IV_TASKS and IV_DAYS[0] <= day <= IV_DAYS[1] and d["ok"]:
+        if d["작업"] in ("요약", "일치검사") and min(abs((at(d) - e).total_seconds()) for e in ends) > IV_NEAR:
+            skipped[d["작업"]] += 1
+            continue
         c = iv[d["작업"]]
         c["n"] += 1
         c["in"] += d["입력토큰"] or 0
         c["out"] += d["출력토큰"] or 0
         iv[d["작업"]]["fam"] = ("sonnet", "opus", "hcx").index(family(d["모델"]))
+    if d["작업"] == "고르기" and IV_DAYS[0] <= day <= IV_DAYS[1] and d["ok"] and family(d["모델"]) == "hcx":
+        pick["n"] += 1
+        pick["in"] += d["입력토큰"] or 0
+        pick["out"] += d["출력토큰"] or 0
     if d["작업"] == "답쓰기-전문" and day == "2026-11-26" and d["ok"]:
         full["n"] += 1
         full["tok"] += (d["입력토큰"] or 0) + (d.get("캐시쓰기토큰") or 0) + (d.get("캐시읽기토큰") or 0)
 
 print("== 1. 인터뷰 작업별 1호출 평균 ==")
-per_call = {}
+per_call, won_call = {}, {}
 for t in IV_TASKS:
     c = iv[t]
     fam = ("sonnet", "opus", "hcx")[c["fam"]]
     avg = {"in": c["in"] / c["n"], "out": c["out"] / c["n"]}
     per_call[t] = usd(avg, fam)
-    print(f"  {t:5} {fam:6} n={c['n']:3}  입력 {avg['in']:5.0f}  출력 {avg['out']:4.0f}  ${per_call[t]:.5f}")
+    won_call[t] = hcx_won(avg) if fam == "hcx" else 0.0
+    cost = f"₩{won_call[t]:.2f}(크레딧)" if fam == "hcx" else f"${per_call[t]:.5f}"
+    print(f"  {t:5} {fam:6} n={c['n']:3}  입력 {avg['in']:5.0f}  출력 {avg['out']:4.0f}  {cost}")
+pick_won = hcx_won({k: pick[k] / pick["n"] for k in ("in", "out")})
+print(f"  고르기 hcx n={pick['n']}  입력 {pick['in'] / pick['n']:.0f}  출력 {pick['out'] / pick['n']:.0f}  ₩{pick_won:.2f}(크레딧)")
+print("  인터뷰 밖이라 뺀 호출: " + " · ".join(f"{k} {v}" for k, v in skipped.items()))
 
 n_iv = iv["1인칭"]["n"]     # 1인칭은 인터뷰 끝에 한 번 → 인터뷰 수
 IV_LOW = {t: iv[t]["n"] / n_iv for t in IV_TASKS}
-iv_usd, iv_hcx = {}, {}
+iv_usd, iv_hcx, iv_won = {}, {}, {}
 print(f"== 2. 인터뷰 1회 (로그 인터뷰 {n_iv}회) ==")
 for name, cnt in (("하한", IV_LOW), ("상한", IV_HIGH)):
     iv_usd[name] = sum(per_call[t] * cnt[t] for t in IV_TASKS)
     iv_hcx[name] = cnt["충분판정"] + cnt["꼬리질문"]
-    print(f"  {name}: ${iv_usd[name]:.4f} = ₩{iv_usd[name] * KRW:.0f}, HCX {iv_hcx[name]:.2f}회  "
+    iv_won[name] = sum(won_call[t] * cnt[t] for t in IV_TASKS)
+    print(f"  {name}: ${iv_usd[name]:.4f} = ₩{iv_usd[name] * KRW:.0f}, HCX {iv_hcx[name]:.2f}회 ₩{iv_won[name]:.2f}  "
           + " · ".join(f"{t} {cnt[t]:.2f}" for t in IV_TASKS))
 
 print("== 3. 단계별 연간 ==")
@@ -85,8 +111,9 @@ for name, (jl, jh), (sl, sh) in STAGES:
     lo = (ql * Q_USD + il * iv_usd["하한"]) * KRW
     hi = (qh * Q_USD + ih * iv_usd["상한"]) * KRW
     hl, hh = ql * Q_HCX + il * iv_hcx["하한"], qh * Q_HCX + ih * iv_hcx["상한"]
+    wl, wh = ql * Q_HCX * pick_won + il * iv_won["하한"], qh * Q_HCX * pick_won + ih * iv_won["상한"]
     rows.append((name, ql, qh, il, ih, lo, hi))
-    print(f"  {name}: 질문 {ql:,}~{qh:,} · 인터뷰 {il}~{ih} · Claude ₩{lo:,.0f}~₩{hi:,.0f} · HCX {hl:,.0f}~{hh:,.0f}회")
+    print(f"  {name}: 질문 {ql:,}~{qh:,} · 인터뷰 {il}~{ih} · Claude ₩{lo:,.0f}~₩{hi:,.0f} · HCX {hl:,.0f}~{hh:,.0f}회 ₩{wl:,.0f}~₩{wh:,.0f}")
 
 print("== 4. 민감도 (확장기) ==")
 _, ql, qh, il, ih, lo, hi = rows[-1]
