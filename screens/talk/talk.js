@@ -189,6 +189,8 @@ const tabAsk = document.getElementById("tabAsk");
 const panelTell = document.getElementById("panelTell");
 const panelAsk = document.getElementById("panelAsk");
 const modeDesc = document.getElementById("modeDesc");
+const booTell = document.getElementById("booTell");
+const booAsk = document.getElementById("booAsk");
 const summaryArea = document.getElementById("summaryArea");
 const composer = document.getElementById("composer");
 const composerInput = document.getElementById("composerInput");
@@ -203,6 +205,8 @@ function setMode(next) {
   tabAsk.setAttribute("aria-selected", String(!isTell));
   panelTell.hidden = !isTell;
   panelAsk.hidden = isTell;
+  booTell.hidden = !isTell; // 모드 구분 BOO(12/1): 들려주기 왼쪽 옆모습 / 물어보기 오른쪽 궁금한 BOO
+  booAsk.hidden = isTell;
   summaryArea.hidden = !isTell || !tell.program; // AI 요약 바는 들려주기에만(7-①), 경험을 고른 뒤
   modeDesc.textContent = isTell
     ? "BOO에게 경험을 들려주면 노트로 정리해 드려요."
