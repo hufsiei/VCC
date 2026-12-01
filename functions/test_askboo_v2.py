@@ -114,7 +114,7 @@ res, calls = run("좋은 인턴 어디 있나 추천해주세요", H2,
                  plan={"의도": "탐색", "분야": "현장실습", "나라": None, "프로그램후보": [KOTRA], "제외": [], "칸": None, "정리된질문": "좋은 인턴 추천"})
 expect("③ 다음 턴에도 KOTRA 없음(AI가 제외를 잊어도)", res["status"] == "notes" and res["notes"] and not any(c["program"] in KOTRAS for c in res["notes"]), res)
 expect("질문정리 입력에 「앞에서 뺀 프로그램」", "앞에서 뺀 프로그램: " in calls[0][1], calls[0][1])
-expect("제외 안내는 「KOTRA 해외무역관」 하나로 줄임", res["message"].startswith("KOTRA 해외무역관을 뺀"), res["message"])
+expect("제외 안내는 「KOTRA 해외무역관」 하나로 줄임", res["message"].startswith(f"{askboo.RECOMMEND_NONE} KOTRA 해외무역관을 뺀"), res["message"])   # [Q-147] 「추천해주세요」라 앞에 추천 안내
 expect("카드 5개여도 전체 수를 말함", f"{n_left}개 있어요. 근거가 많은 5개" in res["message"] if (n_left := len([n for n, p in askboo.PROGRAMS.items() if p.get("분야") == "현장실습" and n not in KOTRAS and askboo.evidence_count(n)])) > 5 else True, res["message"])
 res, calls = run("코트라 무역 인턴 추천해주세요", H2, plan=None)   # v1 경로: 정규식이면 KOTRA가 잡히지만 이번 말이 다시 불렀으니 유지
 expect("v1: 다시 부르면 KOTRA 유지", any(s["program"] in KOTRAS for s in res.get("sources", {}).values()), res)
@@ -1113,6 +1113,109 @@ expect("앞 대화가 프로그램 이야기면 「수강신청은요?」도 지
        and askboo.academic_scope("수강신청은요?", [{"question": "교환 가고 싶어요", "status": "chat", "program": ""}]) is None)
 res, _ = run("교환학생 학점 인정 돼요?", [], plan=None)
 expect("「교환학생 학점 인정」 응답은 학사 문구가 아님", res.get("message") != askboo.ACADEMIC_MESSAGE, res)
+
+# ── [12/1 Q-147] 안내 정직화 — 보류 문구의 찾아본 범위 · 추천 안내 · 카드 선배 수 ──────────────
+KOTRA3 = ["KOTRA 해외무역관(유럽 권역)", "KOTRA 해외무역관(중남미 권역)", "KOTRA 해외무역관(CIS 권역)"]
+KOTRA_Q = "KOTRA 인턴십 신청에서 주의해야 할 사항이 뭐예요?"   # 12/1 실서버 질문(끝만 「뭔가요」 → 「뭐예요?」 — 질문정리 실패 길의 관문 WANT_RE)
+PLAN_K = {"의도": "경험질문", "분야": "현장실습", "나라": None, "프로그램후보": KOTRA3, "제외": [], "칸": "지원·선발",
+          "정리된질문": KOTRA_Q, "궁금": True}
+# ① 보류 문구 — 찾아본 범위로(옛 길·전문 길·질문정리 실패)
+for flag in (None, "1"):
+    for label, plan in (("질문정리", PLAN_K), ("질문정리 실패", None)):
+        os.environ.pop("VCC_ASK_FULL", None)
+        if flag:
+            os.environ["VCC_ASK_FULL"] = flag
+        tag = f"{'전문 길' if flag else '옛 길'}·{label}"
+        saved_rows.clear()
+        askboo._save = _spy_save
+        res, calls = run(KOTRA_Q, [], plan=plan, answer={"답": []}, pick=(1,))
+        askboo._save = _orig_save
+        expect(f"Q-147 {tag}: 보류 그대로", res["status"] == "hold" and res["lines"] == [], res)
+        expect(f"Q-147 {tag}: 문구 = KOTRA 해외무역관(권역 하나가 아니라)",
+               res["message"] == askboo.HOLD_NO_TOPIC.format(program="KOTRA 해외무역관"), res["message"])
+        expect(f"Q-147 {tag}: 권역 하나의 노트 링크 없음", "noteId" not in res, res.get("noteId"))
+        expect(f"Q-147 {tag}: 질문함에 담는 프로그램은 예전 그대로(첫 권역)",
+               saved_rows and saved_rows[-1][0] in KOTRA3 and saved_rows[-1][1] == "hold", saved_rows)
+os.environ.pop("VCC_ASK_FULL", None)
+if _old_full is not None:
+    os.environ["VCC_ASK_FULL"] = _old_full
+GER = askboo.match_country("독일")[1]
+for names, want, what in (
+        (KOTRA3, "KOTRA 해외무역관", "같은 기관 노트 전부 → 기관 이름"),
+        (KOTRA3[:2], "·".join(KOTRA3[:2]), "권역 일부만 → 그 권역 이름(전체라고 하지 않음)"),
+        (KOTRA3[:1], None, "하나 → 지금처럼"),
+        (GER[:2], "·".join(GER[:2]), "학교 2곳 → 두 이름"),
+        (GER[:4], f"{GER[0]} 등 4곳", "4곳 이상 → 등 N곳"),
+        ([], None, "없음"),
+        (sorted(askboo.EXTRA)[:3], None, "비교과는 그대로")):
+    got = askboo._scope_label(names)
+    expect(f"Q-147 범위 이름: {what}", got == want, got)
+_empty = next(n for n in askboo.PROGRAMS if askboo.PROGRAMS[n]["분야"] == "국제교류" and not askboo.evidence_count(n))
+expect("Q-147 범위 이름: 근거 없는 프로그램은 세지 않음", askboo._scope_label([GER[0], _empty]) is None
+       and askboo._scope_label([_empty, GER[0]]) == GER[0])
+expect("Q-147 나라 전체를 찾았으면 나라(Q-38 그대로)", askboo._hold_place("독일 학비 알려줘", "독일", GER) == "독일")
+expect("Q-147 나라 학교 일부만 찾았으면 나라 전체라고 하지 않음",
+       askboo._hold_place("독일 학비 알려줘", "독일", GER[:2]) == "·".join(GER[:2]))
+expect("Q-147 유형 보류(A1) 그대로", askboo._hold_place("스타트업 인턴 힘든 점", None, TYPED) == "스타트업 현장실습")
+
+# ② 추천 안내 — 고를 수 없다고 말하고 순서의 기준을 말한다
+REC_Q = "KOTRA 인턴십에서 추천하는 무역관은 어디인가요"
+PLAN_R = dict(PLAN_K, 의도="탐색", 프로그램후보=list(reversed(KOTRA3)), 칸=None, 정리된질문=REC_Q)
+res, calls = run(REC_Q, [], plan=PLAN_R)
+counts_ = [c["evidenceCount"] for c in res["notes"]]
+expect("Q-147 추천: 노트 안내 그대로 · 답을 쓰지 않음", res["status"] == "notes" and [c[0] for c in calls] == ["질문정리"], res)
+expect("Q-147 추천: 고를 수 없다고 먼저", res["message"].startswith(askboo.RECOMMEND_NONE), res["message"])
+expect("Q-147 추천: 순서의 기준을 말함 = 실제 카드 순서", "근거가 많은 순서" in res["message"]
+       and counts_ == sorted(counts_, reverse=True) and len(counts_) == 3, (res["message"], counts_))
+res, _ = run("코트라 어디 있어요?", [], plan=dict(PLAN_R, 프로그램후보=KOTRA3))
+expect("Q-147 추천을 묻지 않은 목록은 문구 그대로", res["message"] == "관련 해봤노트가 3개 있어요. 궁금한 노트를 골라 보세요.", res["message"])
+res, _ = run("독일 대학 추천해줘", [], plan=dict(PLAN_R, 분야="국제교류", 나라="독일", 프로그램후보=[], 정리된질문="x"))
+expect("Q-147 추천(5개로 잘린 목록): 기준을 두 번 말하지 않음", res["message"].startswith(askboo.RECOMMEND_NONE)
+       and res["message"].count("근거가 많은") == 1, res["message"])
+res, _ = run("독일 대학 추천해줘", [], plan=None)
+expect("Q-147 추천(질문정리 실패 길)", res["status"] == "notes" and res["message"].startswith(askboo.RECOMMEND_NONE), res)
+res, _ = run("비교과 추천", [], plan=None)
+expect("Q-147 비교과 추천: 추천 순위 없음 + 이수 인원 순", res["status"] == "notes"
+       and res["message"].startswith(askboo.EXTRA_RECOMMEND_NONE) and "이수 인원이 많은 순서" in res["message"], res.get("message"))
+res, _ = run("비교과 뭐가 있어요?", [], plan=None)
+expect("Q-147 비교과 목록(추천 아님)은 그대로", res["status"] == "notes" and askboo.EXTRA_RECOMMEND_NONE not in res["message"], res.get("message"))
+for q, want in (("추천하는 무역관은?", True), ("어디가 좋아요?", True), ("어느 학교가 제일 좋아요?", True), ("제일 좋은 곳", True),
+                ("추천서 누구한테 받았어요?", False), ("추천받은 맛집 있어요?", False), ("어디 있어요?", False), ("교수님 추천인 필요해요?", False)):
+    expect(f"Q-147 추천 판별 「{q}」 = {want}", bool(askboo.RECOMMEND_RE.search(q)) == want)
+
+# ③ 카드 선배 수 — getNote(#446)와 같은 기준, 숫자만
+_vis = askboo.notes._visible_lines
+_load = askboo.notes.store.load
+EV = askboo.EVIDENCE[PROGRAM]
+DOCS = {e["id"].split("-")[0] for e in EV}
+OWN = [{"program": PROGRAM, "sourceId": "I-9001", "owner": "H0001", "text": "x", "section": "생활"},
+       {"program": PROGRAM, "sourceId": "I-9002", "owner": "H0001", "text": "x", "section": "팁"},
+       {"program": PROGRAM, "sourceId": "I-9003", "owner": "H0002", "text": "x", "section": "팁"}]
+HIDE = {}
+try:
+    askboo.notes._visible_lines = lambda nid=None, program=None: [r for r in OWN if program in (None, r["program"])]
+    askboo.notes.store.load = lambda name, default=None: HIDE if name == "reported" else _load(name, default)
+    expect("Q-147 선배 수: 보고서는 문서, 인터뷰는 사람(3문장 2명)",
+           askboo.card_people(PROGRAM) == {"reports": len(DOCS), "interviews": 2}, askboo.card_people(PROGRAM))
+    expect("Q-147 선배 수: 보고서 선배 수 = 실제 쓴 사람 수", len(DOCS) == len({e["학번"] for e in EV}) and 0 < len(DOCS) < len(EV))
+    one = sorted(DOCS)[0]
+    ids = [e["id"] for e in EV if e["id"].split("-")[0] == one]
+    HIDE.update({"L-" + i: {} for i in ids[:1]})
+    expect("Q-147 선배 수: 문장 하나를 숨겨도 다른 문장이 있으면 그대로",
+           len(ids) > 1 and askboo.card_people(PROGRAM)["reports"] == len(DOCS), ids)
+    HIDE.update({"L-" + i: {} for i in ids})
+    expect("Q-147 선배 수: 문장이 모두 숨겨진 선배는 빠짐", askboo.card_people(PROGRAM)["reports"] == len(DOCS) - 1)
+    HIDE.clear()
+    expect("Q-147 선배 수: 근거 없는 비교과 {0, 0}",
+           askboo.card_people(next(n for n in askboo.EXTRA if not askboo.EVIDENCE.get(n))) == {"reports": 0, "interviews": 0})
+    cards = askboo._notes([PROGRAM], None)["notes"] + askboo._extra_cards(sorted(askboo.EXTRA)[:2])
+    expect("Q-147 카드마다 people(숫자 두 개만)", all(set(c["people"]) == {"reports", "interviews"}
+           and all(type(v) is int for v in c["people"].values()) for c in cards), cards)
+    expect("Q-147 evidenceCount는 문장 수 그대로", cards[0]["evidenceCount"] == askboo.evidence_count(PROGRAM))
+    expect("Q-147 카드에 학번 없음", not re.search(r"H\d{4}", json.dumps(cards, ensure_ascii=False)), cards)
+finally:
+    askboo.notes._visible_lines = _vis
+    askboo.notes.store.load = _load
 
 # ── 정리 ──────────────────────────────────────────────────────────────
 print()

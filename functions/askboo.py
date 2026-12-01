@@ -549,7 +549,7 @@ def _answer(me, payload, save, trace=None):
                 found.pop("_route", None)
                 return found
             return _hold(me, question, _lead(question, programs), plan["칸"], save, why="탐색 결과 없음",
-                         place=_place(country or plan["나라"], programs) or _type_place(question, programs),
+                         place=_hold_place(question, country or plan["나라"], programs),
                          want=want, history=history, candidates=_type_candidates(question, plan["제외"]))
         if not programs and plan["분야"] and plan["제외"]:
             # 「코트라 말고 무역 인턴」처럼 제외하고 남는 프로그램이 없으면 그 분야 노트 목록으로
@@ -567,14 +567,15 @@ def _answer(me, payload, save, trace=None):
     #   programs[0]은 근거가 가장 많은 학교일 뿐이라 학교 이름으로 말하면 그 학교만 본 것처럼 읽힌다(실서버 「독일 학비 알려줘」)
     # [작업 35 A1] 직군·기관유형 사전으로만 업체 둘 이상을 잡았으면 유형어로(「스타트업 현장실습 해봤노트에는 …」),
     #   질문함에도 업체 없이(lead None). 「스타트업 여행사 인턴」이 사전 첫 업체 스텔로랩스로 담긴 일(H0001)
-    place = _place(country, programs) or _type_place(question, programs)
+    # [Q-147] 그 밖에 여럿을 찾아봤으면(「KOTRA 인턴십」 → 권역 3곳) 문구도 찾아본 범위로 — _hold_place
+    place = _hold_place(question, country, programs)
     lead = _lead(question, programs)
     # [Q-109] 유형 보류의 후보 업체(질문함에 남겨 그 업체 선배 모두가 받음). 앞 턴·이번 말·질문정리에서 뺀 업체는 뺀다
     tcands = _type_candidates(question, plan["제외"] if plan else excluded)
 
     # ①″ [11/23] 사람을 찾는 질문이나 나라만 말한 질문인데 주제어가 없으면 → 해봤노트 카드로 안내(AI 없음)
     if not plan and not has_topic(question) and (PERSON_RE.search(question) or country):
-        found = _notes(programs, country)
+        found = _recommend_note(_notes(programs, country), question)
         if found:
             return found
 
@@ -896,8 +897,10 @@ def _explore(plan, programs, country, question=""):
         # [11/24] 나라 노트 수를 먼저 말한다(코드가 셈). 근거에 그 나라가 나오는 인턴 노트가 있으면 카드로 함께
         mentions = [n for n in intern_mentions(place) if n not in plan["제외"]]
         found = _notes(mentions, place) or {"notes": []}
-        return {"status": "notes", "lines": [], "sources": {}, "suggestSenior": True, "notes": found["notes"], "kinds": _kinds(),
-                "message": country_counts(place, field) + " 현장실습 노트는 나라가 아니라 기관 유형으로 나뉘어요. 궁금한 유형을 골라 보세요."}
+        return _recommend_note(
+            {"status": "notes", "lines": [], "sources": {}, "suggestSenior": True, "notes": found["notes"], "kinds": _kinds(),
+             "message": country_counts(place, field) + " 현장실습 노트는 나라가 아니라 기관 유형으로 나뉘어요. 궁금한 유형을 골라 보세요."},
+            question)
     if not programs and place and not country and field in (None, "국제교류"):
         # 교환 나라 목록에 없는 나라(「베트남 교환」) — 보류 대신 0개라고 답한다
         return {"status": "notes", "lines": [], "sources": {}, "suggestSenior": True, "notes": [],
@@ -911,6 +914,8 @@ def _explore(plan, programs, country, question=""):
         total = 0
     if not programs:
         return None
+    if RECOMMEND_RE.search(question):   # [Q-147] 「추천하는 무역관은?」 — 고른 척하지 않고 순서의 기준을 말한다
+        programs = sorted(programs, key=evidence_count, reverse=True)
     found = _notes(programs, country, total=total)
     if found and plan["제외"] and len(found["notes"]) > 1:
         lab = _label(plan["제외"])
@@ -918,6 +923,23 @@ def _explore(plan, programs, country, question=""):
         # [11/24] 카드는 5개까지라 「5개 있어요」는 틀린 수 — 전체 수를 말하고 근거 많은 것부터 보여 준다고 한다
         count = f"{total}개 있어요. 근거가 많은 {n}개를 먼저 보여 드려요" if total > n else f"{n}개 있어요"
         found["message"] = f"{lab}{_josa('을를', lab)} 뺀 {FIELD_NOUN.get(field, '해봤노트')}가 {count}. 궁금한 노트를 골라 보세요."
+    return _recommend_note(found, question)
+
+
+# [Q-147] 어디가 좋은지 골라 달라는 말. 「추천서」「추천받은」은 경험을 묻는 말이라 뺀다
+RECOMMEND_RE = re.compile(r"추천(?!\s*(서|인|장|받|사))|(어디|어느\s*\S+)(가|이)\s*(제일\s*|가장\s*)?(좋|괜찮|나은|나아)|(제일|가장)\s*(좋은|괜찮은)")
+RECOMMEND_NONE = "어디가 좋은지는 BOO가 고를 수 없어요."
+
+
+def _recommend_note(found, question):
+    """[Q-147] 추천을 묻는 말에 노트 목록만 주면 BOO가 골라 준 것처럼 읽힌다(12/1 실서버 「추천하는 무역관은?」).
+    고를 수 없다고 먼저 말하고, 여러 개면 순서의 기준(근거가 많은 순서)을 말한다. 카드가 없으면 그대로 둔다."""
+    if not found or not found["notes"] or not RECOMMEND_RE.search(question):
+        return found
+    message = found["message"]
+    if len(found["notes"]) > 1 and "근거가 많은" not in message:
+        message = message.replace("궁금한 노트를 골라 보세요.", "근거가 많은 순서예요. 궁금한 노트를 골라 보세요.")
+    found["message"] = f"{RECOMMEND_NONE} {message}"
     return found
 
 
@@ -1277,11 +1299,12 @@ def extra_facts(name):
 
 
 EXTRA_NO_STORY = "선배 경험담은 아직 없어요."
+EXTRA_RECOMMEND_NONE = "추천 순위는 따로 없어요."   # [Q-147] 학년별 문구(「추천 순위는 따로 없어서, …」)와 같은 말
 
 
 def _extra_cards(names):
     """비교과 카드 — 근거가 0이어도 보여 준다(해봤노트 화면에 이수 인원·만족도가 있다). _notes와 같은 모양."""
-    return [{"noteId": notes.note_id(n), "program": n, "country": None, "evidenceCount": evidence_count(n),
+    return [{"noteId": notes.note_id(n), "program": n, "country": None, "evidenceCount": evidence_count(n), "people": card_people(n),
              "oneLine": _cover(n).get("oneLine", ""), "type": _cover(n).get("type") or notes._kind(n)}
             for n in names][:MAX_NOTES]
 
@@ -1435,10 +1458,11 @@ def extra_scope(question, programs, excluded=(), field=None):
     order = sorted(pool, key=lambda n: (-(extra_count(n) or 0), -(extra_sat(n) or 0), n))
     top = order[:3]
     tail = ("아직 선배 경험담은 없어서" if not stories else f"선배 경험담이 있는 노트는 {len(stories)}개이고,")
-    message = (f"{label}{_josa('은는', label)} {total}개 있어요. {tail} 이수 인원이 많은 순서로 보여 드려요: "
+    head = f"{EXTRA_RECOMMEND_NONE} " if RECOMMEND_RE.search(question) else ""
+    message = (f"{head}{label}{_josa('은는', label)} {total}개 있어요. {tail} 이수 인원이 많은 순서로 보여 드려요: "
                + " · ".join(f"{short_name(n)} {_num(extra_count(n), '명')}" for n in top) + ".")
     if total == 1:
-        message = f"{label}{_josa('은는', label)} 1개예요. {extra_facts(order[0])} {EXTRA_NO_STORY if not stories else ''}".strip()
+        message = f"{head}{label}{_josa('은는', label)} 1개예요. {extra_facts(order[0])} {EXTRA_NO_STORY if not stories else ''}".strip()
     return reply(order, message, "비교과 유형" if labels else "비교과 목록")
 
 
@@ -1482,6 +1506,16 @@ def evidence_count(name):
     return len(EVIDENCE.get(name, [])) + len(notes.interview_lines(name))
 
 
+def card_people(name):
+    """[Q-147] 노트 카드의 선배 수 {reports, interviews} — getNote 칸의 people(#446)과 같은 기준을 노트 전체로 센다.
+    보고서·후기는 문서 번호, 인터뷰는 쓴 사람(여러 문장이어도 한 명). 한 선배의 보고서와 인터뷰는 따로 센다.
+    신고로 숨긴 문장은 세지 않는다. 숫자만 내보낸다(사람을 가리키는 값 없음)."""
+    with notes.store.lock():
+        hidden = set(notes.store.load("reported", {}))
+    return {"reports": len({e["id"].split("-")[0] for e in EVIDENCE.get(name, []) if "L-" + e["id"] not in hidden}),
+            "interviews": len({notes._interviewee(r) for r in notes._visible_lines(program=name)})}
+
+
 def has_topic(question):
     return any(re.search(pattern, question) for pattern, _ in TOPICS_EXCHANGE)
 
@@ -1492,6 +1526,7 @@ def _notes(programs, country, total=0):
     「5개 있어요」라고 하지 않고 전체 수를 말한다(11/25 캡처: 「관련 해봤노트가 5개」 뒤 「이게 다야?」)."""
     cards = [{"noteId": notes.note_id(n), "program": n, "country": PROGRAMS.get(n, {}).get("세부") if
               PROGRAMS.get(n, {}).get("분야") == "국제교류" else None, "evidenceCount": evidence_count(n),
+              "people": card_people(n),
               "oneLine": (notes.NOTES.get(notes.note_id(n)) or {}).get("oneLine", ""),   # [v2] 카드 한 줄(사전 생성 노트 커버)
               # [11/23 노트] 카드 띠용 노트 종류(교환·파견·인턴·비교과) — listNotes 카드의 type과 같은 값
               "type": (notes.NOTES.get(notes.note_id(n)) or {}).get("type") or notes._kind(n)}
@@ -2660,6 +2695,34 @@ def official_check(question, programs):
 def _place(country, programs):
     """[Q-38] 보류 문구에 쓸 나라 — 나라로 학교 둘 이상을 잡았을 때만. 아니면 None(학교 이름 문구 그대로)."""
     return country if country and len(programs) > 1 else None
+
+
+def _hold_place(question, country, programs):
+    """보류 문구에 쓸 「찾아본 범위」. 순서: 나라(Q-38) → 직군·기관유형(A1) → 여러 프로그램(Q-147). 하나만 찾아봤으면 None.
+    나라 학교 가운데 일부만 찾아봤으면(「파리 치안」 → 파리 학교, 「○○ 말고」) 나라 전체라고 하지 않고 그 학교들로 말한다."""
+    place = _place(country, programs)
+    if place and not {n for n in COUNTRIES.get(country, []) if evidence_count(n)} <= set(programs):
+        place = None
+    return place or _type_place(question, programs) or _scope_label(programs)
+
+
+def _scope_label(programs):
+    """[Q-147] 찾아본 프로그램이 여럿일 때의 이름. 예전에는 첫 프로그램 이름만 말해 그곳만 없는 것처럼 읽혔다
+    (12/1 실서버 「KOTRA 인턴십 신청 주의사항」 → 권역 3곳을 찾고도 「유럽 권역 해봤노트에는 …」).
+    같은 기관의 노트를 모두 찾았으면 기관 이름(세부), 아니면 프로그램 이름 3곳까지(넘으면 「○○ 등 N곳」).
+    노트에 근거가 없는 프로그램은 세지 않는다. 비교과는 이수 인원·만족도 문구가 따로 있어 그대로 둔다."""
+    if len(programs) < 2 or any(PROGRAMS.get(n, {}).get("분야") == "비교과" for n in programs):
+        return None
+    names = [n for n in programs if evidence_count(n)]
+    if not names or names == [programs[0]]:
+        return None
+    kinds = {PROGRAMS.get(n, {}).get("세부") for n in names}
+    kind = kinds.pop() if len(kinds) == 1 else None
+    if kind and len(names) > 1 and PROGRAMS.get(names[0], {}).get("분야") == "현장실습":
+        every = {n for n, p in PROGRAMS.items() if p.get("분야") == "현장실습" and p.get("세부") == kind and evidence_count(n)}
+        if every <= set(names):
+            return kind
+    return "·".join(names) if len(names) <= 3 else f"{names[0]} 등 {len(names)}곳"
 
 
 def _hold(me, question, program, section, save, why="", place=None, want=True, history=None, candidates=None):
