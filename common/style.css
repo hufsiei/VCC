@@ -1168,17 +1168,14 @@ body.guide-open { overflow: hidden; }
   font-weight: 500;
   color: var(--color-text-muted);
 }
-.guide-controls {
+.guide-controls {                /* 카드 오른쪽 아래에 붙고, 아래 자리가 없으면 오른쪽 위로(guide.js placeControls) */
   position: fixed;
-  right: max(var(--space-md), calc((100vw - var(--content-max-width)) / 2 + var(--space-md)));
-  bottom: calc(var(--space-md) + env(safe-area-inset-bottom, 0px));
   display: flex;
   padding: 0 var(--space-xs);
   border-radius: var(--radius-pill);
   background: var(--color-surface);
   box-shadow: var(--shadow-float);
 }
-.guide-controls--top { top: var(--space-md); bottom: auto; }
 .guide-controls .btn { min-height: 44px; font-size: var(--font-size-secondary); }
 
 /* ---------- 안내 글(Markdown) — 헤더 ⓘ 「후속 개발 및 확장방안」 시트(11/27, screens/info/info.js) ---------- */

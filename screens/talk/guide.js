@@ -221,20 +221,47 @@ function place() {
   layer.classList.toggle("guide-layer--dim", !r);
   spot.hidden = !r;
   card.classList.toggle("guide-card--center", !r);
-  card.style.top = card.style.bottom = "";
-  let low = false;
+  card.style.top = card.style.bottom = card.style.maxHeight = "";
   if (r) {
     spot.className = `guide-spot${step.shape === "pill" ? " guide-spot--pill" : ""}`;
     Object.assign(spot.style, {
       top: `${r.top - PAD}px`, left: `${r.left - PAD}px`,
       width: `${r.width + PAD * 2}px`, height: `${r.height + PAD * 2}px`,
     });
-    low = r.top + r.height / 2 > vh / 2; // 아래쪽 요소면 카드는 그 위에
+    const low = r.top + r.height / 2 > vh / 2; // 아래쪽 요소면 카드는 그 위에
     if (low) card.style.bottom = `${vh - r.top + PAD + GAP}px`;
     else card.style.top = `${r.bottom + PAD + GAP}px`;
   }
-  // 아래쪽(입력줄·하단 탭)을 비출 때는 오른쪽 아래 버튼이 가리지 않게 위로 비킨다
-  controls.classList.toggle("guide-controls--top", low);
+  placeControls(vh, r);
+}
+
+// 「오늘 그만 보기 · 다시 보지 않기 · 닫기」는 카드 오른쪽 아래에 붙인다.
+// 카드 아래에 자리가 모자라면 카드 오른쪽 위로 옮긴다. 비추는 구멍도 막힌 자리로 본다(버튼을 가리지 않게).
+// 위아래 다 모자라면(작은 화면) 카드 높이를 줄여(카드 안은 스크롤) 아래에 붙인다.
+const CTRL_GAP = 8; // 카드와 버튼 상자 사이
+const EDGE = 16; // 화면 끝과 띄울 거리
+
+function placeControls(vh, r) {
+  let c = card.getBoundingClientRect();
+  const h = controls.offsetHeight;
+  let lo = EDGE;
+  let hi = vh - EDGE;
+  if (r) {
+    if (r.top - PAD >= c.bottom - 1) hi = Math.min(hi, r.top - PAD - CTRL_GAP); // 구멍이 카드 아래
+    if (r.bottom + PAD <= c.top + 1) lo = Math.max(lo, r.bottom + PAD + CTRL_GAP); // 구멍이 카드 위
+  }
+  let top;
+  if (c.bottom + CTRL_GAP + h <= hi) top = c.bottom + CTRL_GAP;
+  else if (c.top - CTRL_GAP - h >= lo) top = c.top - CTRL_GAP - h;
+  else {
+    const over = c.bottom + CTRL_GAP + h - hi;
+    const centered = card.classList.contains("guide-card--center"); // 가운데 카드는 위아래로 반씩 줄어든다
+    card.style.maxHeight = `${Math.max(120, c.height - (centered ? over * 2 : over))}px`;
+    c = card.getBoundingClientRect();
+    top = c.bottom + CTRL_GAP;
+  }
+  controls.style.top = `${top}px`;
+  controls.style.right = `${document.documentElement.clientWidth - c.right}px`;
 }
 
 function go(next) {
