@@ -912,7 +912,8 @@ async function renderQuestion(questionId) {
       children.push(emptyEvidence(note ? "이 질문에 실린 답이 지금은 보이지 않아요." : "해봤노트를 불러오지 못했어요."));
     }
     children.push(el("div", { className: "btn-row" }, [
-      el("a", { className: "btn btn--primary", text: "해봤노트에서 보기", attrs: { href: `../note/?id=${id}` } }),
+      // [12/1 #433-2] 답이 붙은 칸을 먼저 열게 칸 이름을 붙인다(note.js가 ?section=을 읽음)
+      el("a", { className: "btn btn--primary", text: "해봤노트에서 보기", attrs: { href: answers.length ? `../note/?id=${id}&section=${encodeURIComponent(answers[0].sectionName)}` : `../note/?id=${id}` } }),
       el("a", { className: "btn btn--outline", text: "닮은선배 보기", attrs: { href: `../senior/?noteId=${id}` } }),
     ]));
   } else if (q.status === "official") {

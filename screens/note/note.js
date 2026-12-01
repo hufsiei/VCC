@@ -909,6 +909,7 @@ function renderDetail() {
   detailBody.setAttribute("aria-busy", "false");
   detailBody.replaceChildren(noteCover(note, { link: false }), tabs, panel, seniors);
   renderSection(panel);
+  if (currentSection > 0) revealTab(tabs, tabs.children[currentSection]); // 뒤쪽 칸으로 열었으면 그 탭이 보이게
 }
 
 // 최근에 본 노트(PR #232 원우 요청): 닮은선배 탭이 관심 경험의 세부 활동 칩으로 쓴다(senior.js collectActivities).
@@ -940,6 +941,10 @@ async function loadDetail(id) {
     const res = await getNote(id);
     if (!res || res.error || !Array.isArray(res.sections)) throw new Error((res && res.error) || "노트 없음");
     detailNote = res;
+    // [12/1 #433-2] ?section=칸이름 으로 들어오면(내 보관함 질문 상세) 그 칸을 먼저 연다. 없는 칸이면 첫 칸
+    const want = new URLSearchParams(location.search).get("section");
+    const at = want ? res.sections.findIndex((s) => s.name === want) : -1;
+    if (at >= 0) currentSection = at;
     rememberViewed(id, openFrom);
     openFrom = "view";
     renderDetail();
