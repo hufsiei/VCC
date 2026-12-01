@@ -445,7 +445,7 @@ async function sendQuestion(question, { withHistory = true, force } = {}) {
   const typing = addTo(askChat, typingMessage());
   // [#364] 3초가 지나도 답이 없으면 점 세 개 옆에 기다림 안내(중립 라벨 — 코드 문구라 AI 색 아님, 3-4)
   const slowHint = setTimeout(() => {
-    typing.querySelector(".msg__bubble")?.append(statusLabel("neutral", "clock", "선배 글을 읽고 있어요 · 보통 5초 걸려요"));
+    typing.querySelector(".msg__bubble")?.append(statusLabel("neutral", "clock", "선배 글을 읽고 있어요 · 조금만 기다려 주세요"));
     drawIcons();
     scrollToLatest();
   }, 3000);
