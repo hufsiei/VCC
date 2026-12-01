@@ -830,15 +830,18 @@ function emptyEvidence(message) {
 
 // 근거 블록(6-1) — 해봤노트 상세와 같은 모양(11/30 — #424처럼 펼치기 없는 머리줄 하나).
 // 「보고서」·「선배 인터뷰」는 쓴 사람(문서) 수(sourceId 앞부분), 없으면 0. 쓴 사람이 1명이면 「선배 1명의 경험이에요」(D-8)
+// [12/1 #446] answered: getNote.questionPeople[questionId](서버가 센 답한 선배 수). 있으면 「선배 인터뷰」 수와 라벨을 이 값으로,
+//             없으면(재배포 전 서버) 지금처럼 sourceId 앞부분으로 센다 — 인터뷰 번호(I-0026)는 앞부분으로 세면 늘 1명이라
 const docCount = (ids) => new Set((ids || []).map((id) => String(id).split("-")[0]).filter(Boolean)).size;
-function evidenceBlock(lines, sources) {
+function evidenceBlock(lines, sources, answered) {
   const items = lines.map((l) => ({ id: l.sourceId, src: sources[l.sourceId] || {} }));
   const people = (match) => docCount(items.filter((i) => match(i.src.docType)).map((i) => i.id));
+  const server = Number.isInteger(answered) && answered >= 0;
   const reports = people((t) => t && t !== "인터뷰");
-  const interviews = people((t) => t === "인터뷰");
+  const interviews = server ? answered : people((t) => t === "인터뷰");
   const latest = items.map((i) => i.src.semester).filter(Boolean).sort((a, b) => semesterKey(b) - semesterKey(a))[0];
   const num = (n) => el("span", { className: "evidence__num", text: n });
-  const few = docCount(lines.map((l) => l.sourceId)) === 1 ? statusLabel("neutral", "user", "선배 1명의 경험이에요") : null;
+  const few = (server ? answered : docCount(lines.map((l) => l.sourceId))) === 1 ? statusLabel("neutral", "user", "선배 1명의 경험이에요") : null;
   return el("div", { className: "evidence" }, [
     el("div", { className: "evidence__head" }, [
       el("span", { className: "evidence__summary" }, [
@@ -906,7 +909,7 @@ async function renderQuestion(questionId) {
           ]),
         ]);
       }));
-      children.push(evidenceBlock(answers, sources));
+      children.push(evidenceBlock(answers, sources, ((note && note.questionPeople) || {})[q.questionId]));
     } else {
       // 답 문장을 못 찾았어도(신고로 숨김 등) 틀은 유지하고 지어내지 않는다(6-2)
       children.push(emptyEvidence(note ? "이 질문에 실린 답이 지금은 보이지 않아요." : "해봤노트를 불러오지 못했어요."));
