@@ -1,0 +1,95 @@
+{
+ "label": "회차3",
+ "uid": "H0004",
+ "program": "엑스 마르세유 대학교",
+ "tail": true,
+ "tail_q": "후배들이 엑스 마르세유를 두고 흔히 잘못 알고 있는 게 뭐예요?",
+ "tail_sec": 2.7,
+ "answers": [
+  {
+   "section": "팁",
+   "question": "후배들이 엑스 마르세유에 대해 잘 모르고 있는 것, 또는 잘못 알고 있는 게 있다면요?",
+   "answer": "생각보다 많아요",
+   "kind": "부족"
+  },
+  {
+   "section": "팁",
+   "question": "후배들이 엑스 마르세유를 두고 흔히 잘못 알고 있는 게 뭐예요?",
+   "answer": "기숙사 인터넷을 직접 신청해야 해서 첫 2주는 인터넷이 없었어요",
+   "kind": "답"
+  }
+ ],
+ "log": [
+  {
+   "q": "후배들이 엑스 마르세유에 대해 잘 모르고 있는 것, 또는 잘못 알고 있는 게 있다면요?",
+   "sec": 0.3,
+   "followUp": null,
+   "junior": null,
+   "section": "팁",
+   "reaction": null,
+   "heard": null,
+   "held": null,
+   "depth": true,
+   "done": false,
+   "err": null,
+   "resumed": null
+  },
+  {
+   "q": "후배들이 엑스 마르세유를 두고 흔히 잘못 알고 있는 게 뭐예요?",
+   "sec": 2.7,
+   "followUp": null,
+   "junior": null,
+   "section": "팁",
+   "reaction": "괜찮아요. 대략이어도 돼요.",
+   "heard": {
+    "kind": "부족",
+    "section": null
+   },
+   "held": null,
+   "depth": true,
+   "done": false,
+   "err": null,
+   "resumed": null
+  },
+  {
+   "q": "인터넷이 없던 2주 동안은 어떻게 지내셨어요?",
+   "sec": 2.7,
+   "followUp": true,
+   "junior": null,
+   "section": "생활",
+   "reaction": "첫 2주는 인터넷 없이 지내셨군요.",
+   "heard": {
+    "kind": "답",
+    "section": "생활"
+   },
+   "held": null,
+   "depth": null,
+   "done": false,
+   "err": null,
+   "resumed": null
+  }
+ ],
+ "summ_sec": 11.1,
+ "saved": true,
+ "fallback": null,
+ "sections": [
+  [
+   "생활",
+   [
+    "기숙사 인터넷을 직접 신청해야 해서 첫 2주는 인터넷이 없었다."
+   ]
+  ]
+ ],
+ "err": null,
+ "total_sec": 41.9,
+ "keys": [
+  "draftId",
+  "program",
+  "saved",
+  "myNoteId",
+  "myNote",
+  "publicDraft",
+  "answered",
+  "need"
+ ]
+}
