@@ -1,10 +1,12 @@
 # 작업 55 운영비 슬라이드 — 단계별 연간 AI 원가 다시 계산 (미리, 11/26)
+# [12/2 작업 120] 맨 아래 「12/2 켠 기준」 블록 추가: VCC_TELL_CHAT=1·VCC_ASK_CHAT=1 켠 호출 구조. 위쪽(1~4절)은 11/26 기준 그대로 둔다.
 # 쓰는 법: python -X utf8 docs/발표/55_운영비_원가_계산.py [ai-calls.jsonl 경로]
 #   경로를 빼면 C:/dev/VCC/functions/logs/ai-calls.jsonl. AI를 부르지 않는다(로그 집계·산수만).
 # 설명·출처는 같은 폴더 55_운영비_원가_미리.md.
 import collections
 import datetime
 import json
+import os
 import sys
 
 LOG = sys.argv[1] if len(sys.argv) > 1 else "C:/dev/VCC/functions/logs/ai-calls.jsonl"
@@ -143,3 +145,88 @@ if full["n"]:
 else:
     print("  캐시 적중: 11/26 답쓰기-전문 기록 0건이라 계산하지 않음")
 print(f"  단가 1.5배: ₩{lo * 1.5:,.0f}~₩{hi * 1.5:,.0f} · 단가 0.5배: ₩{lo * 0.5:,.0f}~₩{hi * 0.5:,.0f}")
+
+
+# ══════════════════════════════════════════════════════════════════════════
+# 12/2 켠 기준 재계산 (작업 120) — VCC_TELL_CHAT=1 · VCC_ASK_CHAT=1 (공개 서버, 12/2 켠 채 가기로 확정)
+# 호출 구조: functions/tell_chat.py next_step · interview.py · askboo.py chat_message
+#   들려주기 한 턴(선배 말 1개) = 말판정(HCX) 1 + 대화쓰기(Sonnet) 1. 충분판정·꼬리질문은 안 부른다(꼬리는 대화쓰기의 「더묻기」).
+#   요약·1인칭·일치검사는 그대로(for_summary가 말만 거른다). 문단분류는 질문함 질문이 칸 없이 담길 때만(여기선 뺌).
+#   물어보기: 의도 「대화」인 말만 질문정리(Sonnet)+대화응답(Sonnet). 나머지 질문은 11/27 A안 값($0.0324) 그대로.
+# 하한 = docs/캡처/113_꼬리질문_1202/run_r1~r3.json 평균(공개 서버 3회: 선배 말 2개 → 말판정 2·대화쓰기 2, 칸 1개 요약)
+# 상한 = 교환·파견 6칸 답 6 + 칸마다 꼬리 절반 3 = 9턴, 요약 6·1인칭 1·일치검사 18
+# ══════════════════════════════════════════════════════════════════════════
+RUNS = [os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "캡처", "113_꼬리질문_1202", f"run_r{i}.json") for i in (1, 2, 3)]
+CHAT_SHARE = 4 / 90        # 물어보기 90문항 측정(88, 11/27) 중 결과 chat 4건 — 대화 말 비율 가정
+TURNS_HIGH = 9
+IV_ON_LOW_SUM = {"요약": 1, "1인칭": 1, "일치검사": 1}   # 113 실행: 저장된 칸 1개, 문장 1개
+IV_ON_HIGH_SUM = {"요약": 6, "1인칭": 1, "일치검사": 18}
+
+
+def avg_log(task):
+    r = [d for d in rows_log if d["작업"] == task and d["ok"]]
+    if not r:
+        sys.exit(f"{task} 기록이 로그에 없어 계산할 수 없습니다: {LOG}")
+    return {"in": sum(d["입력토큰"] or 0 for d in r) / len(r), "out": sum(d["출력토큰"] or 0 for d in r) / len(r)}, len(r), family(r[0]["모델"])
+
+
+print()
+print("=" * 70)
+print("12/2 켠 기준 (VCC_TELL_CHAT=1 · VCC_ASK_CHAT=1)")
+print("=" * 70)
+turns_low, tail_n, saved_n = [], 0, 0
+for p in RUNS:
+    r = json.load(open(p, encoding="utf-8"))
+    turns_low.append(sum(1 for a in r["answers"] if a.get("kind") or a.get("answer")))
+    tail_n += bool(r.get("tail")); saved_n += bool(r.get("saved"))
+T_LOW = sum(turns_low) / len(turns_low)
+print(f"== 5. 113 공개 서버 실행 {len(RUNS)}회: 선배 말 평균 {T_LOW:.1f}개(= 말판정·대화쓰기 호출 수), 꼬리질문 나옴 {tail_n}/{len(RUNS)}, 저장 {saved_n}/{len(RUNS)}")
+
+tok = {}
+for t in ("말판정", "대화쓰기", "대화응답", "질문정리"):
+    a, n, fam = avg_log(t)
+    tok[t] = (a, fam)
+    print(f"  {t:5} {fam:6} n={n:3}  입력 {a['in']:6.0f}  출력 {a['out']:4.0f}  " + (f"₩{hcx_won(a):.2f}(크레딧)" if fam == "hcx" else f"${usd(a, fam):.5f}"))
+judge_won = hcx_won(tok["말판정"][0])
+write_usd = usd(tok["대화쓰기"][0], "sonnet")
+chat_usd = usd(tok["대화응답"][0], "sonnet") + usd(tok["질문정리"][0], "sonnet")
+
+q_on = (1 - CHAT_SHARE) * Q_USD + CHAT_SHARE * chat_usd
+print(f"== 6. 질문 1건: ${q_on:.4f} = ₩{q_on * KRW:.1f} (11/27 A안 ${Q_USD} × {1 - CHAT_SHARE:.3f} + 대화 말 {CHAT_SHARE:.3f} × ${chat_usd:.4f}(질문정리+대화응답))")
+
+
+def iv_on(turns, summ, write_mult=1.0):
+    u = turns * write_usd * write_mult + sum(per_call[t] * n for t, n in summ.items())
+    return u, turns, turns * judge_won + sum(won_call[t] * n for t, n in summ.items())
+
+
+def stage_table(q_usd, ivl, ivh):
+    out = []
+    for name, (jl, jh), (sl, sh) in STAGES:
+        ql, qh = jl * Q_PER_JUNIOR, jh * Q_PER_JUNIOR
+        il, ih = sl * IV_PER_SENIOR[0], sh * IV_PER_SENIOR[1]
+        lo = (ql * q_usd + il * ivl[0]) * KRW
+        hi = (qh * q_usd + ih * ivh[0]) * KRW
+        hl = ql * Q_HCX + il * ivl[1]
+        hh = qh * Q_HCX + ih * ivh[1]
+        wl = ql * q_won + il * ivl[2]
+        wh = qh * q_won + ih * ivh[2]
+        out.append((name, ql, qh, il, ih, lo, hi, hl, hh, wl, wh))
+    return out
+
+
+ivl, ivh = iv_on(T_LOW, IV_ON_LOW_SUM), iv_on(TURNS_HIGH, IV_ON_HIGH_SUM)
+print("== 7. 인터뷰 1회 (켠 기준)")
+for nm, v in (("하한", ivl), ("상한", ivh)):
+    print(f"  {nm}: ${v[0]:.4f} = ₩{v[0] * KRW:.0f}, HCX {v[1]:.1f}회 ₩{v[2]:.2f}")
+print("  (11/26 기준: 하한 ₩%.0f · 상한 ₩%.0f, HCX %.2f~%d회)" % (iv_usd["하한"] * KRW, iv_usd["상한"] * KRW, iv_hcx["하한"], iv_hcx["상한"]))
+
+print("== 8. 단계별 연간 (켠 기준)")
+for name, ql, qh, il, ih, lo, hi, hl, hh, wl, wh in stage_table(q_on, ivl, ivh):
+    print(f"  {name}: 질문 {ql:,}~{qh:,} · 인터뷰 {il}~{ih} · Claude ₩{lo:,.0f}~₩{hi:,.0f} · HCX {hl:,.0f}~{hh:,.0f}회 ₩{wl:,.0f}~₩{wh:,.0f}")
+
+print("== 9. 민감도 (켠 기준, 확장기)")
+name, ql, qh, il, ih, lo, hi, *_ = stage_table(q_on, ivl, ivh)[-1]
+print(f"  대화쓰기 입력 2배(긴 인터뷰): ₩{(ql * q_on + il * iv_on(T_LOW, IV_ON_LOW_SUM, 2)[0]) * KRW:,.0f}~₩{(qh * q_on + ih * iv_on(TURNS_HIGH, IV_ON_HIGH_SUM, 2)[0]) * KRW:,.0f}")
+print(f"  상한 되물음 3턴 더(12턴): ₩{(qh * q_on + ih * iv_on(TURNS_HIGH + 3, IV_ON_HIGH_SUM)[0]) * KRW:,.0f}")
+print(f"  대화 말 비율 10%: 질문 1건 ₩{(0.9 * Q_USD + 0.1 * chat_usd) * KRW:.1f}")
