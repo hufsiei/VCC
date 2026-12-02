@@ -5,6 +5,9 @@ import { setSuggestionStatus } from "../../common/data.js";
 import { el, icon, statusLabel, fmt, toast, drawIcons } from "./ui.js";
 
 const STATUSES = ["새로 옴", "검토 중", "반영됨", "보류"];
+// [12/2 #458-2] 화면 글자만 바꾼다 — 저장값은 그대로 `반영됨`(탭1 KPI·리포트·서버가 이 값을 씀)
+const STATUS_TEXT = { "반영됨": "처리 완료" };
+const statusText = (st) => STATUS_TEXT[st] || st;
 
 // 유형 라벨(3-4): 신규 수요 = 정보, 안내 보강·검토 필요 = 주의
 const TYPES = {
@@ -156,7 +159,7 @@ function card(s, deptNames, onChanged) {
   // 상태 선택: 바꾸면 바로 저장(되돌릴 수 있는 동작이라 확인 대화상자 없음, 5-10)
   const selectId = `${titleId}-status`;
   const select = el("select", { className: "input sugg__select", attrs: { id: selectId } },
-    STATUSES.map((st) => el("option", { text: st, attrs: { value: st } })));
+    STATUSES.map((st) => el("option", { text: statusText(st), attrs: { value: st } })));
   select.value = STATUSES.includes(s.status) ? s.status : "새로 옴";
   select.addEventListener("change", async () => {
     const before = s.status;
@@ -166,15 +169,15 @@ function card(s, deptNames, onChanged) {
     select.disabled = false;
     if (res && res.ok) {
       s.status = next;
-      toast(`상태를 「${next}」(으)로 바꿨어요`);
+      toast(`처리 상태를 「${statusText(next)}」(으)로 바꿨어요`);
       if (onChanged) onChanged(s);
     } else {
       select.value = before;
-      toast((res && res.error) || "상태를 바꾸지 못했어요. 다시 시도해 주세요", "circle-alert");
+      toast((res && res.error) || "처리 상태를 바꾸지 못했어요. 다시 시도해 주세요", "circle-alert");
     }
   });
   const statusField = el("div", { className: "sugg__status" }, [
-    el("label", { className: "field__label", text: "상태", attrs: { for: selectId } }),
+    el("label", { className: "field__label", text: "처리 상태", attrs: { for: selectId } }),
     select,
   ]);
 
