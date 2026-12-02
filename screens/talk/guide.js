@@ -16,7 +16,13 @@ import { currentUser } from "../../common/data.js";
 const me = currentUser();
 const ID = me ? me.colreg_no : "";
 const SEEN_KEY = `booGuideSeen:${ID}`; // sessionStorage: 이 탭에서 이미 보임
-const SKIP_KEY = `booGuideSkip:${ID}`; // localStorage: "never" 또는 "today:YYYY-MM-DD"
+// 학번이 저장소에 글자 그대로 남지 않게 짧은 해시(FNV-1a)로 바꾼다(보안 점검 B-6).
+function shortHash(t) {
+  let h = 0x811c9dc5;
+  for (const c of String(t)) { h ^= c.charCodeAt(0); h = Math.imul(h, 0x01000193) >>> 0; }
+  return h.toString(36);
+}
+const SKIP_KEY = `booGuideSkip:${shortHash(ID)}`; // localStorage: "never" 또는 "today:YYYY-MM-DD"
 
 // ---------------------------------------------------------------------------
 // 1. 단계 — target이 없으면 가운데 카드(막 전체), 있으면 그 요소만 밝게
