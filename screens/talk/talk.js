@@ -643,9 +643,19 @@ function noteLinkCard(n) {
       el("span", { className: "note-card__title", text: n.program || "–" }),
       // 커버 한 줄(oneLine) — 해봤노트 목록 카드와 같은 부품, 최대 2줄. 없으면 줄을 뺀다
       n.oneLine ? el("span", { className: "note-card__summary", text: n.oneLine }) : null,
-      el("span", { className: "note-card__meta", text: `근거 ${count}건` }),
+      el("span", { className: "note-card__meta", text: noteCardMeta(n, count) }),
     ]),
   ]);
+}
+
+// [12/2 #464] 「근거 N건 · 보고서 a · 선배 인터뷰 b」 — note.js 근거 블록 머리줄과 같은 문구(인턴은 「현장실습후기」, 0은 「0」).
+// people(askBoo notes[].people, 노트 전체 사람 수)이 없으면(재배포 전 서버) 「근거 N건」만. a와 b를 더해 「선배 N명」으로 쓰지 않는다(한 선배의 보고서·인터뷰를 따로 셈)
+function noteCardMeta(n, count) {
+  const p = n.people;
+  const ok = p && Number.isInteger(p.reports) && Number.isInteger(p.interviews) && p.reports >= 0 && p.interviews >= 0;
+  if (!ok) return `근거 ${count}건`;
+  const reportName = n.type === "인턴" ? "현장실습후기" : "보고서";
+  return `근거 ${count}건 · ${reportName} ${p.reports} · 선배 인터뷰 ${p.interviews}`;
 }
 
 // 「교환학생 · 독일」 — note.js kindText와 같은 규칙(비교과는 세부 종류 없음)
