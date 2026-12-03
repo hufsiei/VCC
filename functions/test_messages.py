@@ -17,7 +17,7 @@ rf._call_ai = lambda *a, **k: {"ok": True, "json": {"ok": True}}   # 시험은 �
 
 JUNIOR, SENIOR1, SENIOR2 = "H0143", "H0469", "H0241"
 MARBURG = "N-marburg"
-BIG = "HUFS 동문멘토링 데이"      # 경험자 141명 — 9명 상한 확인용
+BIG = "키다리 서포터즈"      # 경험자 141명 — 9명 상한 확인용
 HELLO = "안녕하세요, 마르부르크 파견 준비가 궁금해서 쪽지 드려요."
 fails = []
 

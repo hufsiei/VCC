@@ -128,8 +128,8 @@ expect("노트 없는 append = 새 노트, 문장 전부 new", d4["saved"] and a
     ln.get("new") for s in d4["publicDraft"]["sections"] for ln in s["lines"]))
 
 # 7) [작업 108] 깊이 질문은 번호로 「물었음」을 남기고 번호로 대조한다 — 비교과(한 인터뷰 2개, 모두 3개)
-# 11/26 미리 폰 시험(H0019, 대동제 이벤트 Guardians): 문구가 바뀌자 같은 질문을 또 묻고, 세 번째 질문은 안 나왔다.
-EXTRA = "교육혁신원 대동제 이벤트 Guardians(퀴즈 고득점을 위한 자료 업로드!)"
+# 11/26 미리 폰 시험(H0019, 대동제 이벤트 Guardians — 12/3 「전공자율 멘토링」으로 바뀜): 문구가 바뀌자 같은 질문을 또 묻고, 세 번째 질문은 안 나왔다.
+EXTRA = "전공자율 멘토링 <어서 와! 선배가 알려 줄게!>"
 OLD_Q1 = "신청할 때 기대한 것과 실제로 얻은 게 같았나요?"   # 비교과-1의 바뀌기 전 문구(작업 93, b2867b0)
 ALL3 = [d[0] for d in interview.DEPTH_QUESTIONS["비교과"]]
 NOTE = {"sections": [{"name": "활동내용", "lines": [{"text": "활동을 했다."}]},

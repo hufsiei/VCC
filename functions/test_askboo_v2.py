@@ -872,7 +872,7 @@ for plan in (None, {"의도": "사람찾기", "분야": "비교과", "나라": N
            and res["message"] == askboo.HOLD_NO_PROGRAM, res)
 # 실서버에서 늘 같은 2장이 나오던 길: 근거 있는 비교과 노트가 있어도 _explore가 그 노트만 고르지 않는다
 _ec = askboo.evidence_count
-askboo.evidence_count = lambda n: 3 if n in ("HUFS 동문멘토링 데이", GAT) else _ec(n)
+askboo.evidence_count = lambda n: 3 if n in ("키다리 서포터즈", GAT) else _ec(n)
 res, _ = run("자기계발 프로그램 뭐 있어요?", [], plan={"의도": "탐색", "분야": "비교과", "나라": None, "프로그램후보": [], "제외": [],
                                               "칸": None, "정리된질문": "자기계발 프로그램 목록"})
 expect("비교과 탐색에 이름·유형이 안 맞으면 근거 있는 2장 대신 보류", res["status"] == "hold" and not res.get("notes"), res)

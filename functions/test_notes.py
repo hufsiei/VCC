@@ -148,7 +148,7 @@ expect("없는 노트는 오류", "error" in notes.getNote(JUNIOR, {"id": "N-없
 # 12) 국가(카드 띠 「교환학생 · 독일」) — 국제교류만, 인턴·비교과는 null
 cards = {n["id"]: n for n in notes.listNotes(JUNIOR, {})["notes"]}
 expect("국가: 마르부르크 = 독일", cards["N-marburg"]["country"] == "독일" and notes.getNote(JUNIOR, {"id": "N-marburg"})["country"] == "독일")
-expect("국가: 비교과는 null", cards["N-3ca17d"]["country"] is None and cards["N-3ca17d"]["completedCount"] == 150)
+expect("국가: 비교과는 null", cards["N-3107f5"]["country"] is None and cards["N-3107f5"]["completedCount"] == 150)
 expect("국가: 인턴은 null", all(c["country"] is None for c in cards.values() if c["type"] == "인턴"))
 
 # 12-1) [11/23 주제별] 인턴 kind(기관유형)·나라/기관유형 묶음 칩·필터·비교과 이수 인원순
@@ -179,16 +179,16 @@ expect("전체 목록에서 비교과 아닌 카드 순서는 그대로",
 # 13) 스크랩 켜기·끄기 → 카드·노트 scrapped, 내 보관함 scraps(최근이 위), 사람마다 따로
 expect("스크랩 처음엔 꺼짐", cards["N-marburg"]["scrapped"] is False and getInbox(JUNIOR, {})["scraps"] == [])
 s1 = notes.scrapNote(JUNIOR, {"noteId": "N-marburg"})
-notes.scrapNote(JUNIOR, {"noteId": "N-3ca17d", "scrap": True})
+notes.scrapNote(JUNIOR, {"noteId": "N-3107f5", "scrap": True})
 notes.scrapNote(JUNIOR, {"noteId": "N-marburg", "scrap": True})   # 두 번 눌러도 하나
 expect("스크랩 응답", s1 == {"ok": True, "noteId": "N-marburg", "scrapped": True})
-expect("보관함 scraps 최근이 위·중복 없음", [s["noteId"] for s in getInbox(JUNIOR, {})["scraps"]] == ["N-3ca17d", "N-marburg"]
+expect("보관함 scraps 최근이 위·중복 없음", [s["noteId"] for s in getInbox(JUNIOR, {})["scraps"]] == ["N-3107f5", "N-marburg"]
        and getInbox(JUNIOR, {})["scraps"][1]["program"] == PROGRAM)
 expect("카드·노트 scrapped", notes.getNote(JUNIOR, {"id": "N-marburg"})["scrapped"] is True
-       and {n["id"]: n for n in notes.listNotes(JUNIOR, {})["notes"]}["N-3ca17d"]["scrapped"] is True)
+       and {n["id"]: n for n in notes.listNotes(JUNIOR, {})["notes"]}["N-3107f5"]["scrapped"] is True)
 expect("다른 사람에게는 꺼짐", notes.getNote(OTHER, {"id": "N-marburg"})["scrapped"] is False and getInbox(OTHER, {})["scraps"] == [])
 off = notes.scrapNote(JUNIOR, {"noteId": "N-marburg", "scrap": False})
-expect("스크랩 끄기", off["scrapped"] is False and [s["noteId"] for s in getInbox(JUNIOR, {})["scraps"]] == ["N-3ca17d"])
+expect("스크랩 끄기", off["scrapped"] is False and [s["noteId"] for s in getInbox(JUNIOR, {})["scraps"]] == ["N-3107f5"])
 expect("없는 노트 스크랩은 오류", "error" in notes.scrapNote(JUNIOR, {"noteId": "N-없음"}) and "error" in notes.scrapNote(JUNIOR, {}))
 
 # 14) [11/22] 배운점 선배 글자 — 노트 안에서만 「선배 A」, 학과·학번 없음, 같은 사람은 같은 글자
