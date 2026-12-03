@@ -65,7 +65,7 @@ function buildSheet() {
         el("div", { attrs: { id: "consentUnlock", hidden: true } }),
         // ② 칸별 문장 + 공개 스위치
         el("div", {}, [
-          el("p", { className: "sub", text: "문장마다 공개할지 골라 주세요. 끈 문장은 내 경험노트에만 남아요." }),
+          el("p", { className: "sub", text: "문장마다 공개할지 골라 주세요. 공개하지 않는 문장은 내 경험노트에만 남아요." }),
           el("div", { className: "consent-lines", attrs: { id: "consentLines" } }),
         ]),
         // ③ 공개되는 것 / 공개되지 않는 것
@@ -73,7 +73,7 @@ function buildSheet() {
         // ④ 동의 체크
         el("label", { className: "check-row" }, [
           el("input", { className: "checkbox", attrs: { type: "checkbox", id: "consentAgree" } }),
-          el("span", { text: "위 내용을 확인했고, 켠 문장을 해봤노트에 공개하는 데 동의해요." }),
+          el("span", { text: "위 내용을 확인했고, 공개할 문장을 해봤노트에 싣는 데 동의해요." }),
         ]),
         el("div", { className: "consent-error", attrs: { id: "consentError", role: "alert" } }),
       ]),
@@ -510,11 +510,11 @@ function renderScope() {
     el("div", { className: "consent-scope__col" }, [
       el("h3", { className: "consent-scope__title", text: "공개되는 것" }),
       // 출처는 연도만 보인다(PRD 9-1·spec 0장 [11/19]). 학과·학기는 소수 학과에서 사람을 특정하게 하므로 공개하지 않는다(11/23)
-      el("ul", {}, [item("check", `켠 문장 ${on}개`), item("check", "이수 연도")]),
+      el("ul", {}, [item("check", `공개할 문장 ${on}개`), item("check", "이수 연도")]),
     ]),
     el("div", { className: "consent-scope__col" }, [
       el("h3", { className: "consent-scope__title", text: "공개되지 않는 것" }),
-      el("ul", {}, [item("lock", "이름"), item("lock", "학번"), item("lock", "전공"), item("lock", "이수 학기"), item("lock", "대화 원문"), item("lock", `끈 문장 ${off}개`)]),
+      el("ul", {}, [item("lock", "이름"), item("lock", "학번"), item("lock", "전공"), item("lock", "이수 학기"), item("lock", "대화 원문"), item("lock", `나만 볼 문장 ${off}개`)]),
     ]),
   );
 }
@@ -535,7 +535,7 @@ function update() {
   if (state.check === "loading") reason = "지금 공유 중인 문장을 확인하고 있어요";
   else if (state.check === "failed") reason = "공유 중인 문장을 확인한 뒤에 공유할 수 있어요";
   else if (state.editing !== null) reason = "고치는 중인 문장을 저장하거나 취소해 주세요";
-  else if (on === 0) reason = "공개할 문장을 하나 이상 켜 주세요";
+  else if (on === 0) reason = "공개할 문장을 하나 이상 골라 주세요";
   else if (!agreeBox.checked) reason = "동의에 체크하면 공유할 수 있어요";
   submitReason.hidden = !reason || state.busy;
   submitReason.lastChild.textContent = reason;
