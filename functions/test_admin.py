@@ -44,7 +44,7 @@ for name in admin.ROUTES:
         expect(f"학생은 {name} 거절", False)
 expect("학생은 관리자 함수 전부 거절", True)
 d = admin.getDepartments(BOSS, {})
-expect("총괄은 부서 9개", len(d["departments"]) == 9 and d["role"] == "총괄")
+expect("총괄은 부서 10개", len(d["departments"]) == 10 and d["role"] == "총괄")
 d = admin.getDepartments(DEPT, {})
 expect("부서 담당자는 자기 부서 1개(혁신지원팀 D04)", [x["부서코드"] for x in d["departments"]] == ["D04"] and d["fixed"] == "D04")
 expect("부서 담당자가 ALL을 달라 해도 자기 부서로 고정", ov("ALL", me=DEPT)["dept"] == "D04" and ov("D01", me=DEPT)["dept"] == "D04")
