@@ -205,7 +205,7 @@ function setMode(next) {
   tabAsk.setAttribute("aria-selected", String(!isTell));
   panelTell.hidden = !isTell;
   panelAsk.hidden = isTell;
-  booTell.hidden = !isTell; // 모드 구분 BOO(12/1): 들려주기 왼쪽 옆모습 / 물어보기 오른쪽 궁금한 BOO
+  booTell.hidden = !isTell; // 모드 구분 BOO(12/1): 물어보기 왼쪽 궁금한 BOO / 들려주기 오른쪽 옆모습(12/3)
   booAsk.hidden = isTell;
   summaryArea.hidden = !isTell || !tell.program; // AI 요약 바는 들려주기에만(7-①), 경험을 고른 뒤
   modeDesc.textContent = isTell
