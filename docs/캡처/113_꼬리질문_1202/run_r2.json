@@ -1,0 +1,95 @@
+{
+ "label": "회차2",
+ "uid": "H0002",
+ "program": "한국문화협력진흥원",
+ "tail": true,
+ "tail_q": "이 인턴을 하면 좋을 사람은 어떤 사람일 것 같아요?",
+ "tail_sec": 2.2,
+ "answers": [
+  {
+   "section": "배운점",
+   "question": "이 인턴이 맞는 사람과 안 맞는 사람은 어떤 사람일까요?",
+   "answer": "생각보다 많아요",
+   "kind": "부족"
+  },
+  {
+   "section": "배운점",
+   "question": "이 인턴을 하면 좋을 사람은 어떤 사람일 것 같아요?",
+   "answer": "기숙사 인터넷을 직접 신청해야 해서 첫 2주는 인터넷이 없었어요",
+   "kind": "답"
+  }
+ ],
+ "log": [
+  {
+   "q": "이 인턴이 맞는 사람과 안 맞는 사람은 어떤 사람일까요?",
+   "sec": 0.3,
+   "followUp": null,
+   "junior": null,
+   "section": "배운점",
+   "reaction": null,
+   "heard": null,
+   "held": null,
+   "depth": true,
+   "done": false,
+   "err": null,
+   "resumed": null
+  },
+  {
+   "q": "이 인턴을 하면 좋을 사람은 어떤 사람일 것 같아요?",
+   "sec": 2.2,
+   "followUp": null,
+   "junior": null,
+   "section": "배운점",
+   "reaction": "네, 다시 여쭤볼게요.",
+   "heard": {
+    "kind": "부족",
+    "section": null
+   },
+   "held": null,
+   "depth": true,
+   "done": false,
+   "err": null,
+   "resumed": null
+  },
+  {
+   "q": "인터넷이 없던 2주 동안은 어떻게 지냈어요?",
+   "sec": 2.1,
+   "followUp": true,
+   "junior": null,
+   "section": "근무조건",
+   "reaction": "첫 2주는 인터넷이 없었군요.",
+   "heard": {
+    "kind": "답",
+    "section": "근무조건"
+   },
+   "held": null,
+   "depth": null,
+   "done": false,
+   "err": null,
+   "resumed": null
+  }
+ ],
+ "summ_sec": 3.0,
+ "saved": true,
+ "fallback": null,
+ "sections": [
+  [
+   "근무조건",
+   [
+    "기숙사 인터넷을 직접 신청해야 해서 첫 2주는 인터넷이 없었다."
+   ]
+  ]
+ ],
+ "err": null,
+ "total_sec": 7.5,
+ "keys": [
+  "draftId",
+  "program",
+  "saved",
+  "myNoteId",
+  "myNote",
+  "publicDraft",
+  "answered",
+  "need"
+ ]
+}

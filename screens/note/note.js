@@ -553,18 +553,23 @@ function emptyEvidence(message, button, reportName = "보고서") {
   ]);
 }
 
-// lines: 칸 문장, sources: getNote.sources, reportName: 「보고서」 또는 「현장실습후기」
+// lines: 칸 문장, sources: getNote.sources, reportName: 「보고서」 또는 「현장실습후기」, counted: 그 칸 people {reports, interviews}
 // [11/27 작업 122] 펼치기 없는 머리줄 하나. 「보고서」·「선배 인터뷰」 수는 문장 수가 아니라 작성한 사람(문서) 수(docCount, #324), 없으면 0
-function evidenceBlock(lines, sources, reportName) {
+// [12/1 #446] 서버가 센 사람 수 people(spec 4장 [11/30])를 쓴다 — 인터뷰 번호(I-0026)는 앞부분으로 세면 늘 1명이라.
+//             people이 없으면(재배포 전 서버) 지금처럼 sourceId 앞부분으로 센다
+const validPeople = (p) => p && Number.isInteger(p.reports) && Number.isInteger(p.interviews) && p.reports >= 0 && p.interviews >= 0;
+function evidenceBlock(lines, sources, reportName, counted) {
   const items = lines.map((l) => ({ line: l, src: sources[l.sourceId] || {} }));
   const people = (match) => docCount(items.filter((i) => match(i.src.docType)).map((i) => i.line.sourceId));
-  const reports = people((type) => type && type !== "인터뷰");
-  const interviews = people((type) => type === "인터뷰");
+  const server = validPeople(counted);
+  const reports = server ? counted.reports : people((type) => type && type !== "인터뷰");
+  const interviews = server ? counted.interviews : people((type) => type === "인터뷰");
   const latest = items.map((i) => i.src.semester).filter(Boolean).sort((a, b) => semesterKey(b) - semesterKey(a))[0];
   const num = (n) => el("span", { className: "evidence__num", text: n });
 
-  // 근거 적음 라벨: 이 칸을 쓴 사람(서로 다른 sourceId 앞부분)이 1명일 때만 — 머리줄 수와 같은 셈(11/27 미리 D-8)
-  const few = docCount(lines.map((l) => l.sourceId)) === 1 ? statusLabel("neutral", "user", "선배 1명의 경험이에요") : null;
+  // 근거 적음 라벨: 이 칸을 쓴 사람이 1명일 때만 — 머리줄 수와 같은 셈(11/27 미리 D-8, 12/1 #446 reports + interviews)
+  const writers = server ? reports + interviews : docCount(lines.map((l) => l.sourceId));
+  const few = writers === 1 ? statusLabel("neutral", "user", "선배 1명의 경험이에요") : null;
 
   return el("div", { className: "evidence" }, [
     el("div", { className: "evidence__head" }, [
@@ -801,6 +806,7 @@ function hideLineInSection(section, line) {
   if (idx < 0) return;
   const fresh = newLineCount(section);
   section.lines = lines.filter((l) => l.lineId !== line.lineId);
+  delete section.people; // [12/1 #446] 서버가 센 수는 숨기기 전 것 — 이 화면에서는 남은 문장으로 다시 센다(새로 열면 서버가 뺀 수)
   if (!Array.isArray(section.summary)) return;
   if (idx >= lines.length - fresh) section.newLines = fresh - 1;
   section.summary = section.summary.filter((s) => !(s.sources || []).includes(line.sourceId));
@@ -843,7 +849,7 @@ function renderSection(panel) {
   } else {
     if (hasSummary(section)) children.push(...summaryBlock(section, sources, reportName));
     else children.push(...lines.map((l) => lineCard(l, sources[l.sourceId] || {}, { quote: section.name === LEARN_SECTION })));
-    children.push(evidenceBlock(lines, sources, reportName));
+    children.push(evidenceBlock(lines, sources, reportName, section.people));
 
     // 블록 아래 줄: 오래된 근거 · 공식 안내(6-1)
     const after = [];
@@ -909,6 +915,7 @@ function renderDetail() {
   detailBody.setAttribute("aria-busy", "false");
   detailBody.replaceChildren(noteCover(note, { link: false }), tabs, panel, seniors);
   renderSection(panel);
+  if (currentSection > 0) revealTab(tabs, tabs.children[currentSection]); // 뒤쪽 칸으로 열었으면 그 탭이 보이게
 }
 
 // 최근에 본 노트(PR #232 원우 요청): 닮은선배 탭이 관심 경험의 세부 활동 칩으로 쓴다(senior.js collectActivities).
@@ -940,6 +947,10 @@ async function loadDetail(id) {
     const res = await getNote(id);
     if (!res || res.error || !Array.isArray(res.sections)) throw new Error((res && res.error) || "노트 없음");
     detailNote = res;
+    // [12/1 #433-2] ?section=칸이름 으로 들어오면(내 보관함 질문 상세) 그 칸을 먼저 연다. 없는 칸이면 첫 칸
+    const want = new URLSearchParams(location.search).get("section");
+    const at = want ? res.sections.findIndex((s) => s.name === want) : -1;
+    if (at >= 0) currentSection = at;
     rememberViewed(id, openFrom);
     openFrom = "view";
     renderDetail();
