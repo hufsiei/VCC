@@ -1217,6 +1217,29 @@ finally:
     askboo.notes._visible_lines = _vis
     askboo.notes.store.load = _load
 
+# ── [12/4 작업 35 Q-159] 프로그램 못 찾은 비교과 규정 질문 → 비교과 부서(국제교류팀 아님) ─────────────
+_D = askboo.DEPTS
+for q, code in [("비교과 프로그램 신청 방법이 어떻게 돼요?", askboo.EXTRA_DEPT_DEFAULT),
+                ("마일리지 적립 신청 방법 알려줘", askboo.EXTRA_DEPT_DEFAULT),
+                ("비교과 튜터링 프로그램 수료 기준이 뭐예요?", "D05"),
+                ("취업 특강 비교과 신청 기간은 언제까지예요?", "D08")]:
+    res, _ = run(q, [], plan=None)
+    expect(f"Q-159 「{q}」 → official · {_D[code]['부서명']}", res["status"] == "official"
+           and res.get("officialUrl") == _D[code]["공식안내URL"] and _D[code]["부서명"] in res["message"]
+           and "국제교류팀" not in res["message"], (res["status"], res.get("message")))
+for q, code in [("교환학생 지원 자격이 뭐예요?", "D01"), ("파견 장학금은 얼마 받아요?", "D01"),
+                ("국내 인턴십 학점 인정 신청은 언제까지예요?", "D02"), ("교환 가서 들은 비교과도 인정돼요?", "D01")]:
+    expect(f"Q-159 그대로: 「{q}」 → {_D[code]['부서명']}", askboo._dept(q, [])["부서코드"] == code, askboo._dept(q, []))
+# D-14 주의: D04 키워드 「AI」 — 프로그램 이름(「AI 경진대회」, D08 운영)이 잡히면 운영부서코드가 먼저
+for q in ("AI 경진대회 참가 자격이 뭐예요?", "비교과 AI 경진대회 신청 기간은 언제까지예요?"):
+    res, _ = run(q, [], plan=None)
+    want = _D[askboo.PROGRAMS["AI 경진대회"]["운영부서코드"]]
+    expect(f"Q-159 「{q}」 → official · {want['부서명']}(D04 아님)", res["status"] == "official"
+           and res.get("officialUrl") == want["공식안내URL"] and want["부서명"] in res["message"], (res["status"], res.get("message")))
+expect("Q-159 프로그램이 있으면 그 운영부서코드가 먼저",
+       all(askboo._dept("비교과 프로그램 신청 방법", [n])["부서코드"] == askboo.PROGRAMS[n]["운영부서코드"]
+           for n in sorted(askboo.EXTRA)[:5] if askboo.PROGRAMS[n].get("운영부서코드")))
+
 # ── 정리 ──────────────────────────────────────────────────────────────
 print()
 print("실패 %d개" % len(fails) if fails else "전부 통과")

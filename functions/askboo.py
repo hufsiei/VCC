@@ -2610,11 +2610,35 @@ def academic_scope(question, history=()):
 
 
 # ── 응답 만들기 ───────────────────────────────────────────────────────
+# [12/4 작업 35 Q-159] 프로그램을 못 찾은 비교과 규정 질문(「비교과 프로그램 신청 방법」)이 국제교류팀(D01)으로 나가던 것.
+# 비교과 말이 있고 교환·파견 말이 없으면 비교과 부서로: 질문 말이 부서의 「비교과 배정 키워드」에 맞으면 그 부서,
+# 아니면 EXTRA_DEPT_DEFAULT. 현장실습·인턴(D02)·특교원·탄뎀(D03)이 먼저라 그 판정은 그대로. 부서만 바뀌고 status는 그대로.
+EXTRA_RULE_RE = re.compile(r"비교과|HUFS\s*Ability|휴프스\s*어빌리티|마일리지", re.I)
+EXCHANGE_WORD_RE = re.compile(r"교환|파견|국제\s*교류")
+EXTRA_DEPT_DEFAULT = "D04"   # 혁신지원팀(교육혁신원) — 미리 결정 D-14
+EXTRA_DEPT_SKIP = {"D01", "D02", "D03"}   # 국제교류·현장실습·특교원은 위 길이 이미 가린다
+
+
+def _extra_dept(question):
+    """비교과 규정 질문의 부서코드: 「비교과 배정 키워드」(2글자 이상)가 질문에 든 첫 부서, 없으면 기본."""
+    q = question.lower()
+    for code, d in DEPTS.items():
+        if code in EXTRA_DEPT_SKIP:
+            continue
+        words = [w.strip().lower() for w in (d.get("비교과 배정 키워드") or "").split(";")]
+        if any(len(w) >= 2 and w in q for w in words):
+            return code
+    return EXTRA_DEPT_DEFAULT
+
+
 def _dept(question, programs):
-    """담당 부서(departments.json 한 줄): 프로그램의 운영부서코드 → 없으면 질문 말로(현장실습·인턴 D02, 특교원·탄뎀 D03, 그 외 D01)."""
+    """담당 부서(departments.json 한 줄): 프로그램의 운영부서코드 → 없으면 질문 말로(현장실습·인턴 D02, 특교원·탄뎀 D03,
+    비교과 말(교환·파견 말 없이) → 비교과 부서, 그 외 D01)."""
     code = PROGRAMS.get(programs[0], {}).get("운영부서코드") if programs else None
     if not code:
-        code = "D02" if re.search(r"현장실습|인턴", question) else "D03" if re.search(r"특교원|탄뎀", question) else "D01"
+        code = ("D02" if re.search(r"현장실습|인턴", question) else "D03" if re.search(r"특교원|탄뎀", question)
+                else _extra_dept(question) if EXTRA_RULE_RE.search(question) and not EXCHANGE_WORD_RE.search(question)
+                else "D01")
     return DEPTS.get(code, {})
 
 
