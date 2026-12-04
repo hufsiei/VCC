@@ -1230,6 +1230,12 @@ for q, code in [("비교과 마일리지 기준이 어떻게 돼요?", askboo.EX
 for q, code in [("교환학생 지원 자격이 뭐예요?", "D01"), ("파견 장학금은 얼마 받아요?", "D01"),
                 ("국내 인턴십 학점 인정 신청은 언제까지예요?", "D02"), ("교환 가서 비교과 마일리지도 인정돼요?", "D01")]:
     expect(f"Q-159 그대로: 「{q}」 → {_D[code]['부서명']}", askboo._dept(q, [])["부서코드"] == code, askboo._dept(q, []))
+# D-14 주의: D04 키워드 「AI」 — 프로그램 이름(「AI 경진대회」, D08 운영)이 잡히면 운영부서코드가 먼저
+for q in ("AI 경진대회 참가 자격이 뭐예요?", "비교과 AI 경진대회 신청 기간은 언제까지예요?"):
+    res, _ = run(q, [], plan=None)
+    want = _D[askboo.PROGRAMS["AI 경진대회"]["운영부서코드"]]
+    expect(f"Q-159 「{q}」 → official · {want['부서명']}(D04 아님)", res["status"] == "official"
+           and res.get("officialUrl") == want["공식안내URL"] and want["부서명"] in res["message"], (res["status"], res.get("message")))
 expect("Q-159 프로그램이 있으면 그 운영부서코드가 먼저",
        all(askboo._dept("비교과 마일리지 기준", [n])["부서코드"] == askboo.PROGRAMS[n]["운영부서코드"]
            for n in sorted(askboo.EXTRA)[:5] if askboo.PROGRAMS[n].get("운영부서코드")))
