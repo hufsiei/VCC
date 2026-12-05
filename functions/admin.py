@@ -3,6 +3,7 @@
 # 함수 모양: 함수(me, payload) -> dict  (me = X-Token으로 확인한 colreg_no, local_fn.py가 넣어 준다)
 #   getDepartments · getAdminOverview · getAdminSuggestions · setSuggestionStatus
 #   getReportSettings · saveReportSettings · issueReport · listIssuedReports  (+ getIssuedReport, getDeptReport)
+#   resetDemo(12/5) — 시연 계정 기록만 시연 시작 상태로(reset_runtime.plan → apply). 화면 screens/reset/(메뉴에 없음)
 #
 # 집계 = data/usage-log.json(시드) + runtime/questions.json(시연 중 질문, add_question이 같은 모양으로 쌓음).
 # 부서 = 질문의 프로그램 → programs.json의 운영부서코드. 프로그램이 안 잡힌 질문은 「전체」에만 들어가고 unclassified로 센다.
@@ -22,6 +23,7 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 
 import notes
+import reset_runtime
 import store
 import suggest
 from runtime_fns import now, student
@@ -574,8 +576,31 @@ def getIssuedReport(me, p):
             "html": store.load("reportHtml", {}).get(r["reportId"], "")}
 
 
+# ---------- 시연 초기화 (12/5) ----------
+# 시연 계정 + 시험 계정(11/26 결정 A — reset_runtime.py 맨 위 주석과 같은 목록). 요청으로 바꾸지 않는다.
+DEMO_IDS = ["H0143", "H0469", "H0241", "staff01", "staff02", "H0002", "H0004"]
+
+
+def resetDemo(me, p):
+    """시연 계정의 쓰기 기록만 지운다(reset_runtime.plan → apply, 규칙은 그 파일 맨 위). 직원만. AI 없음.
+    confirm이 정확히 true일 때만 지우고, 그 밖에는 지울 건수만 보여 준다(먼저 보기).
+    → { dry, done, accounts, total, changes: [{name, count, what}], loggedOut }
+    직원 계정(staff01·02)도 DEMO_IDS라 지우면 부른 사람의 로그인(sessions)도 사라진다 → loggedOut: true, 화면은 다시 로그인.
+    계정 목록(학번)은 응답에 넣지 않는다(화면에 학번을 쓰지 않음) — 수만."""
+    if not _staff(me):
+        return DENY
+    confirm = p.get("confirm") is True
+    with store.lock():
+        changes = reset_runtime.plan(DEMO_IDS, store.load)
+        if confirm:
+            reset_runtime.apply(store, changes)
+    rows = [{"name": name, "count": n, "what": what} for name, _, n, what in changes]
+    return {"dry": not confirm, "done": confirm, "accounts": len(DEMO_IDS), "total": sum(r["count"] for r in rows),
+            "changes": rows, "loggedOut": confirm and me in DEMO_IDS}
+
+
 ROUTES = {"getDepartments": getDepartments, "getAdminOverview": getAdminOverview,
           "getAdminSuggestions": getAdminSuggestions, "setSuggestionStatus": setSuggestionStatus,
           "getReportSettings": getReportSettings, "saveReportSettings": saveReportSettings,
           "issueReport": issueReport, "listIssuedReports": listIssuedReports,
-          "getIssuedReport": getIssuedReport, "getDeptReport": getDeptReport}
+          "getIssuedReport": getIssuedReport, "getDeptReport": getDeptReport, "resetDemo": resetDemo}

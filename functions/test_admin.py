@@ -175,6 +175,40 @@ for dept, saved, due, value in (("D03", datetime(2027, 8, 1), datetime(2027, 8, 
     expect(f"발행일 0: {due:%Y-%m-%d} 자동 발행은 {value} 집계",
            len(h) == 1 and h[0]["mode"] == "auto" and h[0]["period"] == {"type": "semester", "value": value})
 
+# ── 8. 시연 초기화 resetDemo (12/5) — 직원만, 먼저 보기 → confirm: true일 때만 지움 ──
+add_question("H0100", "시연 계정이 아닌 학생의 질문이에요", program="마르부르크필립스대학교", status="hold")
+with store.lock():
+    store.load("sessions", {}).update({"tok-boss": {"me": BOSS, "exp": 9e9}, "tok-other": {"me": "H0100", "exp": 9e9}})
+    store.save("sessions")
+before_q = [q.get("colreg_no") for q in store.load("questions", [])]
+expect("시험 준비: 시연 계정(H0143) 질문과 다른 학생(H0100) 질문이 함께 있음", "H0143" in before_q and "H0100" in before_q)
+
+for args in ({}, {"confirm": True}):
+    expect(f"학생은 resetDemo{args} 거절", admin.resetDemo(STUDENT, args) == admin.DENY)
+expect("학생이 confirm해도 아무것도 안 지움", [q.get("colreg_no") for q in store.load("questions", [])] == before_q)
+
+dry = admin.resetDemo(BOSS, {})
+expect("먼저 보기: dry·건수만, 계정 7개", dry["dry"] is True and dry["done"] is False and dry["accounts"] == 7
+       and dry["total"] > 0 and dry["total"] == sum(r["count"] for r in dry["changes"]) and dry["loggedOut"] is False)
+expect("먼저 보기: 질문·로그인 줄이 있음", {"questions", "sessions"} <= {r["name"] for r in dry["changes"]})
+expect("먼저 보기는 아무것도 안 지움", [q.get("colreg_no") for q in store.load("questions", [])] == before_q
+       and "tok-boss" in store.load("sessions", {}))
+expect("응답에 학번이 없음", not any(x in str(dry) for x in admin.DEMO_IDS))
+expect("confirm이 true가 아니면(문자열 'true'·1) 먼저 보기",
+       all(admin.resetDemo(BOSS, {"confirm": v})["dry"] for v in ("true", 1, "yes")) and "tok-boss" in store.load("sessions", {}))
+expect("부서 담당자도 먼저 보기 가능", admin.resetDemo(DEPT, {})["total"] == dry["total"])
+
+done = admin.resetDemo(BOSS, {"confirm": True})
+expect("confirm: 지움 + 부른 직원 로그아웃", done["done"] is True and done["dry"] is False and done["total"] == dry["total"]
+       and done["loggedOut"] is True)
+store._cache.clear()   # 파일에서 다시 읽어도 지워져 있어야 한다
+left = [q.get("colreg_no") for q in store.load("questions", [])]
+expect("시연 계정 질문만 지워지고 다른 학생 질문은 남음", "H0143" not in left and "H0100" in left)
+expect("시연 계정 로그인만 지워짐", "tok-boss" not in store.load("sessions", {}) and "tok-other" in store.load("sessions", {}))
+expect("관리자 파일(리포트 설정·발행 이력)은 그대로", "D01" in store.load("reportSettings", {}) and store.load("issuedReports", []))
+again = admin.resetDemo(BOSS, {})
+expect("다시 먼저 보기 → 0건", again["total"] == 0 and again["changes"] == [])
+
 print()
 if fails:
     print(f"틀림 {len(fails)}건")
