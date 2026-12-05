@@ -8,7 +8,7 @@
 
 - 로컬: 저장소 폴더에서 `python functions/serve_screens.py` 실행 후 `http://localhost:8000/screens/login/` (이 PC에서만 열림)
 - 로컬 서버 함수(각자 PC. AI 키는 미리 PC에만, 11/25): `functions/local_fn.py` 실행 후 `http://localhost:8787`. 서버는 공개 주소가 기본이고, 로컬 서버는 미리가 서버 코드를 고칠 때 쓰는 개발용입니다(11/25).
-- **공개 주소(NCP, 12/5부터 시연·제출 기준)**: <https://hufsinside.edge.naverncp.com/screens/login/> — 맨 위(`https://hufsinside.edge.naverncp.com/`)는 열리지 않습니다(403). 늘 `/screens/login/`까지 씁니다.
+- **공개 주소(NCP, 12/5부터 시연·제출 기준)**: <https://hufsinside.edge.naverncp.com/> — 로그인 화면이 주소창 `/` 그대로 열립니다(Edge URL Rewrite `/` → `/index.html`, 버킷의 index.html은 `deploy_web.py`가 로그인 화면에 `<base href="/screens/login/">`를 넣어 만든 것). 예전 주소 <https://hufsinside.edge.naverncp.com/screens/login/>도 그대로 열립니다.
   - NCP Global Edge `hufsinside`(https) → 원본은 Object Storage 버킷 `hufsinside-web`(HTTP). 콘솔이 외부 오리진에 NCP 저장소 주소를 받지 않아 원본을 정적 호스팅 주소로 둘 수 없었고, 그래서 맨 위 index 문서가 동작하지 않습니다(12/5). 버킷에는 `python -X utf8 functions/deploy_web.py`로 올립니다(미리, main 받은 뒤 — 바뀐 파일만, `--dry-run`으로 미리 보기). Edge 캐시 때문에 올린 뒤 바로 안 보이면 콘솔에서 퍼지합니다.
   - 예비(Edge 없이, https): <https://hufsinside-web.kr.object.ncloudstorage.com/screens/login/> — 이 주소는 맨 위(`/`)가 열리지 않습니다.
   - 백업: GitHub Pages(`main` 루트) <https://hufsiei.github.io/hufsinside/screens/login/> — 짧은 주소 `https://hufsiei.github.io/hufsinside/`. main에 병합되면 자동 반영되므로 NCP 버킷보다 앞설 수 있습니다.

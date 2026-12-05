@@ -434,7 +434,8 @@ async function call(name, payload = {}) {
     // 토큰을 보냈는데 서버가 「로그인이 필요해요」면 토큰이 무효(초기화·만료) — me를 지우고 로그인 화면으로 (이 탭만)
     if (me && me.token && name !== "login" && out && out.error === NEED_LOGIN) {
       sessionStorage.removeItem("me");
-      if (!location.pathname.includes("/screens/login/")) location.replace(new URL("../screens/login/", import.meta.url).href);
+      // 짧은 주소(/)의 로그인 화면은 <base href="/screens/login/">를 단다(functions/deploy_web.py) — 그때도 로그인 화면으로 본다
+      if (!document.baseURI.includes("/screens/login/")) location.replace(new URL("../screens/login/", import.meta.url).href);
     }
     return out;
   } catch (e) {

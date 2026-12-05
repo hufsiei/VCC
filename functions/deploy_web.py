@@ -6,6 +6,11 @@
 # 공개 주소(https): https://hufsinside.edge.naverncp.com/screens/login/  (Global Edge 「hufsinside」 → 원본: 이 버킷, HTTP)
 #   맨 위(/)는 403 — 콘솔이 외부 오리진에 …ncloudstorage.com을 받지 않아 원본을 정적 호스팅 주소로 둘 수 없었다(12/5).
 #   원본 서버는 Host 헤더로 정적 호스팅을 가린다(Host가 hufsinside-web.s3-website…이면 / → index.html). 그 헤더를 보낼 수 있게 되면 맨 위도 열린다.
+# [12/5] 짧은 주소 https://hufsinside.edge.naverncp.com/ : Edge 룰빌더의 URL Rewrite(/ → /index.html, 주소창은 / 그대로)로 연다.
+#   버킷의 index.html은 저장소 루트 index.html(GitHub Pages용 — screens/login/으로 넘기는 페이지)이 아니라
+#   screens/login/index.html에 <base href="/screens/login/">를 넣어 이 스크립트가 만든 것이다(root_index()).
+#   <base> 덕분에 로그인 화면의 상대 경로(../../common/…, ../talk/, ../pwa.js, 인라인 모듈의 import)가 /screens/login/에서 연 것과 같게 풀린다.
+#   로그인 뒤 이동은 /screens/talk/ 등 원래 주소로 간다. /screens/login/ 주소도 그대로 열린다.
 #   NCP 「정적 웹 사이트 호스팅」 엔드포인트는 HTTP만 된다(https면 403, 12/5 NCP 가이드). https는 Global Edge가 맡는다.
 #   호스팅 설정(index 문서 index.html, 오류 문서 error.html)은 --website로 넣는다(S3 PutBucketWebsite).
 #   오류 문서를 루트 index.html로 두지 않는 까닭: 그 파일은 상대 주소 screens/login/으로 넘겨서 없는 주소(/screens/x)에서 열리면
@@ -90,9 +95,19 @@ def content_type(path):
     return t + "; charset=utf-8" if t.startswith(TEXT) else t
 
 
+def root_index():
+    """버킷 맨 위 index.html — 로그인 화면 + <base href="/screens/login/">(위 설명)."""
+    html = (ROOT / "screens" / "login" / "index.html").read_text(encoding="utf-8")
+    head = re.search(r"<head[^>]*>", html, re.I)
+    if not head:
+        sys.exit("멈춤: screens/login/index.html에 <head>가 없습니다")
+    base = '\n<base href="/screens/login/"><!-- deploy_web.py가 넣음: 짧은 주소(/)에서도 상대 경로가 로그인 화면 기준으로 풀리게 -->'
+    return (html[: head.end()] + base + html[head.end():]).encode("utf-8")
+
+
 def local_files():
     """(버킷 키, 파일 경로 또는 만든 bytes) 목록. index.html이 있는 폴더는 「폴더/」 키도 함께."""
-    files = [("index.html", ROOT / "index.html")]
+    files = [("index.html", root_index())]
     for d in DIRS:
         for p in sorted((ROOT / d).rglob("*")):
             rel = p.relative_to(ROOT).as_posix()
@@ -106,7 +121,7 @@ def local_files():
     out = []
     for key, p in files:
         out.append((key, p))
-        if p.name == "index.html" and key != "index.html":
+        if isinstance(p, Path) and p.name == "index.html" and key != "index.html":
             out.append((key[: -len("index.html")], p))   # screens/talk/ → screens/talk/index.html과 같은 내용
     out.append(("error.html", ERROR_HTML))
     return out
