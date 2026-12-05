@@ -577,26 +577,46 @@ def getIssuedReport(me, p):
 
 
 # ---------- 시연 초기화 (12/5) ----------
-# 시연 계정 + 시험 계정(11/26 결정 A — reset_runtime.py 맨 위 주석과 같은 목록). 요청으로 바꾸지 않는다.
-DEMO_IDS = ["H0143", "H0469", "H0241", "staff01", "staff02", "H0002", "H0004"]
+# 시연 계정 + 시험 계정(11/26 결정 A — reset_runtime.py 맨 위 주석과 같은 목록)과 화면에 보일 역할(시연대본 36의 인물).
+# 고를 수는 있어도 이 밖의 계정은 받지 않는다.
+DEMO_ACCOUNTS = [("H0143", "후배 1"), ("H0469", "선배 1"), ("H0241", "선배 2"), ("staff01", "총괄 직원"),
+                 ("staff02", "부서 직원"), ("H0002", "시험 계정"), ("H0004", "시험 계정")]
+DEMO_IDS = [i for i, _ in DEMO_ACCOUNTS]
+
+
+def _plan_count(ids):
+    return sum(n for _, _, n, _ in reset_runtime.plan(ids, store.load))
 
 
 def resetDemo(me, p):
     """시연 계정의 쓰기 기록만 지운다(reset_runtime.plan → apply, 규칙은 그 파일 맨 위). 직원만. AI 없음.
+    ids: 지울 계정(DEMO_IDS 안에서만, 없으면 전부). 빈 목록·DEMO_IDS 밖 계정은 거절.
     confirm이 정확히 true일 때만 지우고, 그 밖에는 지울 건수만 보여 준다(먼저 보기).
-    → { dry, done, accounts, total, changes: [{name, count, what}], loggedOut }
-    직원 계정(staff01·02)도 DEMO_IDS라 지우면 부른 사람의 로그인(sessions)도 사라진다 → loggedOut: true, 화면은 다시 로그인.
-    계정 목록(학번)은 응답에 넣지 않는다(화면에 학번을 쓰지 않음) — 수만."""
+    → { dry, done, accounts: [{id, role, count}], selected, total, changes: [{name, count, what}], loggedOut }
+      accounts[].count = 지금 그 계정 하나만 지우면 사라질 건수(지운 뒤 응답이면 남은 건수).
+      쪽지 대화는 한쪽만 골라도 대화째 지워지므로 계정별 건수의 합은 total과 다를 수 있다.
+    직원 계정(staff01·02)을 고르면 그 로그인(sessions)도 사라진다 → 부른 사람이면 loggedOut: true, 화면은 다시 로그인.
+    [12/5 미리 결정] 이 화면(직원 전용, 메뉴 밖)에만 시연 계정 아이디를 보인다 — design-rules 9절 「학번 안 씀」의 예외."""
     if not _staff(me):
         return DENY
+    raw = p.get("ids")
+    if raw is None:
+        ids = list(DEMO_IDS)
+    elif not isinstance(raw, list) or not raw:
+        return {"error": "초기화할 계정을 골라 주세요"}
+    elif any(not isinstance(i, str) or i not in DEMO_IDS for i in raw):
+        return {"error": "시연 계정만 초기화할 수 있어요"}
+    else:
+        ids = [i for i in DEMO_IDS if i in raw]
     confirm = p.get("confirm") is True
     with store.lock():
-        changes = reset_runtime.plan(DEMO_IDS, store.load)
+        changes = reset_runtime.plan(ids, store.load)
         if confirm:
             reset_runtime.apply(store, changes)
+        accounts = [{"id": i, "role": role, "count": _plan_count([i])} for i, role in DEMO_ACCOUNTS]
     rows = [{"name": name, "count": n, "what": what} for name, _, n, what in changes]
-    return {"dry": not confirm, "done": confirm, "accounts": len(DEMO_IDS), "total": sum(r["count"] for r in rows),
-            "changes": rows, "loggedOut": confirm and me in DEMO_IDS}
+    return {"dry": not confirm, "done": confirm, "accounts": accounts, "selected": ids,
+            "total": sum(r["count"] for r in rows), "changes": rows, "loggedOut": confirm and me in ids}
 
 
 ROUTES = {"getDepartments": getDepartments, "getAdminOverview": getAdminOverview,

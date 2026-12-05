@@ -283,6 +283,10 @@ function mockNickname(m, to) {
   return `${MOCK_ADJ[i % 8]} ${MOCK_ANIMAL[(i + Math.floor(i / 8)) % 8]}`;
 }
 
+// resetDemo mock의 시연 계정 — functions/admin.py DEMO_ACCOUNTS와 같게(서버가 원본)
+const MOCK_DEMO_ACCOUNTS = [["H0143", "후배 1"], ["H0469", "선배 1"], ["H0241", "선배 2"], ["staff01", "총괄 직원"],
+  ["staff02", "부서 직원"], ["H0002", "시험 계정"], ["H0004", "시험 계정"]];
+
 // 입력에 따라 다른 mock을 고르는 곳은 여기 한 곳입니다 (명세 3장).
 function pickMock(m, name, p) {
   switch (name) {
@@ -404,10 +408,14 @@ function pickMock(m, name, p) {
     case "reportStatement": // [11/25 작업 33] 사유 필수. mock은 기억하지 않는다(노트는 고정값 — 화면이 그 문장을 바로 뺀다)
       if (!String(p.reason || "").trim()) return { error: "신고 사유를 적어 주세요" };
       return m.reportStatement;
-    case "resetDemo": { // [12/5] mock은 지우지 않는다 — 건수 0, 모양만 서버와 같게(직원만은 서버와 같음)
+    case "resetDemo": { // [12/5] mock은 지우지 않는다 — 건수 0, 모양·거절은 서버와 같게(functions/admin.py DEMO_ACCOUNTS와 같은 목록)
       if ((currentUser() || {}).status !== "직원") return { error: "볼 수 없는 기록이에요" };
+      const all = MOCK_DEMO_ACCOUNTS.map(([id]) => id);
+      if (p.ids !== undefined && (!Array.isArray(p.ids) || !p.ids.length)) return { error: "초기화할 계정을 골라 주세요" };
+      if (p.ids !== undefined && p.ids.some((i) => !all.includes(i))) return { error: "시연 계정만 초기화할 수 있어요" };
       const done = p.confirm === true;
-      return { dry: !done, done, accounts: 7, total: 0, changes: [], loggedOut: false };
+      return { dry: !done, done, accounts: MOCK_DEMO_ACCOUNTS.map(([id, role]) => ({ id, role, count: 0 })),
+        selected: all.filter((i) => p.ids === undefined || p.ids.includes(i)), total: 0, changes: [], loggedOut: false };
     }
     case "reportThread": // [11/23] mock은 기억하지 않는다(쪽지 목록은 고정값) — 응답 모양만 서버와 같게
       if (!p.reason && !p.block) return { error: "신고 사유를 골라 주세요" };
@@ -558,13 +566,15 @@ export const issueReport = (dept, period) => call("issueReport", { dept, period 
 export const listIssuedReports = (dept) => call("listIssuedReports", { dept });
 // 이력 「열기」. html은 iframe srcdoc(sandbox)로만 보여 준다 — innerHTML 금지
 export const getIssuedReport = (reportId) => call("getIssuedReport", { reportId });
-// [12/5] 시연 초기화(screens/reset/, 메뉴에 없음). 직원만. 시연 계정 7개의 쓰기 기록만 지운다(functions/reset_runtime.py 규칙).
-//   resetDemo() → 먼저 보기 { dry: true, done: false, accounts, total, changes: [{ name, count, what }], loggedOut: false }
-//   resetDemo(true) → 지움 { dry: false, done: true, …, loggedOut } — loggedOut이면 부른 직원의 로그인도 지워졌다(다시 로그인)
-//   mock은 지우지 않고 total 0
+// [12/5] 시연 초기화(screens/reset/, 메뉴에 없음). 직원만. 고른 시연 계정의 쓰기 기록만 지운다(functions/reset_runtime.py 규칙).
+//   resetDemo(false, ids?) → 먼저 보기 { dry: true, done: false, accounts: [{ id, role, count }], selected, total, changes: [{ name, count, what }], loggedOut: false }
+//   resetDemo(true, ids?)  → 지움 { dry: false, done: true, …, loggedOut } — loggedOut이면 부른 직원의 로그인도 지워졌다(다시 로그인)
+//   ids: 시연 계정 아이디 목록(accounts[].id 안에서만). 빼면 7개 모두. 빈 목록·다른 계정은 { error }
+//   accounts[].count = 그 계정 하나만 지우면 사라질 건수(지운 뒤 응답이면 남은 건수). 화면에 아이디를 보이는 곳은 이 화면뿐(12/5 미리 결정)
+//   mock은 지우지 않고 건수 0
 //   loggedOut이면 서버 토큰이 이미 없으므로 logout()을 부르지 않고 이 탭의 로그인 정보만 지운다(logout()은 「로그인이 필요해요」 → 로그인 화면으로 튕김)
-export const resetDemo = async (confirm = false) => {
-  const res = await call("resetDemo", confirm === true ? { confirm: true } : {});
+export const resetDemo = async (confirm = false, ids) => {
+  const res = await call("resetDemo", { ...(ids ? { ids } : {}), ...(confirm === true ? { confirm: true } : {}) });
   if (res && res.loggedOut) sessionStorage.removeItem("me");
   return res;
 };

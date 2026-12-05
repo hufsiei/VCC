@@ -175,34 +175,52 @@ for dept, saved, due, value in (("D03", datetime(2027, 8, 1), datetime(2027, 8, 
     expect(f"발행일 0: {due:%Y-%m-%d} 자동 발행은 {value} 집계",
            len(h) == 1 and h[0]["mode"] == "auto" and h[0]["period"] == {"type": "semester", "value": value})
 
-# ── 8. 시연 초기화 resetDemo (12/5) — 직원만, 먼저 보기 → confirm: true일 때만 지움 ──
+# ── 8. 시연 초기화 resetDemo (12/5) — 직원만, 계정 고르기(시연 계정 안에서만), 먼저 보기 → confirm: true일 때만 지움 ──
 add_question("H0100", "시연 계정이 아닌 학생의 질문이에요", program="마르부르크필립스대학교", status="hold")
+add_question("H0469", "선배 1(시연 계정)의 질문이에요", program="마르부르크필립스대학교", status="hold")
 with store.lock():
     store.load("sessions", {}).update({"tok-boss": {"me": BOSS, "exp": 9e9}, "tok-other": {"me": "H0100", "exp": 9e9}})
     store.save("sessions")
-before_q = [q.get("colreg_no") for q in store.load("questions", [])]
-expect("시험 준비: 시연 계정(H0143) 질문과 다른 학생(H0100) 질문이 함께 있음", "H0143" in before_q and "H0100" in before_q)
+qs = lambda: [q.get("colreg_no") for q in store.load("questions", [])]
+before_q = qs()
+expect("시험 준비: 시연 계정(H0143·H0469) 질문과 다른 학생(H0100) 질문이 함께 있음", {"H0143", "H0469", "H0100"} <= set(before_q))
 
-for args in ({}, {"confirm": True}):
+for args in ({}, {"confirm": True}, {"ids": ["H0469"], "confirm": True}):
     expect(f"학생은 resetDemo{args} 거절", admin.resetDemo(STUDENT, args) == admin.DENY)
-expect("학생이 confirm해도 아무것도 안 지움", [q.get("colreg_no") for q in store.load("questions", [])] == before_q)
+expect("학생이 confirm해도 아무것도 안 지움", qs() == before_q)
 
 dry = admin.resetDemo(BOSS, {})
-expect("먼저 보기: dry·건수만, 계정 7개", dry["dry"] is True and dry["done"] is False and dry["accounts"] == 7
+expect("먼저 보기: dry·건수만, 고르지 않으면 7개 모두", dry["dry"] is True and dry["done"] is False and dry["selected"] == admin.DEMO_IDS
        and dry["total"] > 0 and dry["total"] == sum(r["count"] for r in dry["changes"]) and dry["loggedOut"] is False)
+expect("계정 목록: 7개 · 아이디·역할·건수", [a["id"] for a in dry["accounts"]] == admin.DEMO_IDS
+       and [a["role"] for a in dry["accounts"]][:5] == ["후배 1", "선배 1", "선배 2", "총괄 직원", "부서 직원"]
+       and all(isinstance(a["count"], int) for a in dry["accounts"]))
+cnt = {a["id"]: a["count"] for a in dry["accounts"]}
+expect("계정별 건수: 질문 있는 H0143·H0469 ≥ 1, 로그인 있는 staff01 ≥ 1", cnt["H0143"] >= 1 and cnt["H0469"] >= 1 and cnt["staff01"] >= 1)
 expect("먼저 보기: 질문·로그인 줄이 있음", {"questions", "sessions"} <= {r["name"] for r in dry["changes"]})
-expect("먼저 보기는 아무것도 안 지움", [q.get("colreg_no") for q in store.load("questions", [])] == before_q
-       and "tok-boss" in store.load("sessions", {}))
-expect("응답에 학번이 없음", not any(x in str(dry) for x in admin.DEMO_IDS))
+expect("먼저 보기는 아무것도 안 지움", qs() == before_q and "tok-boss" in store.load("sessions", {}))
 expect("confirm이 true가 아니면(문자열 'true'·1) 먼저 보기",
        all(admin.resetDemo(BOSS, {"confirm": v})["dry"] for v in ("true", 1, "yes")) and "tok-boss" in store.load("sessions", {}))
 expect("부서 담당자도 먼저 보기 가능", admin.resetDemo(DEPT, {})["total"] == dry["total"])
 
+for bad in ([], ["H0100"], ["H0143", "H0100"], "H0143", [None]):
+    r = admin.resetDemo(BOSS, {"ids": bad, "confirm": True})
+    expect(f"ids={bad!r} 거절(시연 계정 밖·빈 목록)", "error" in r)
+expect("거절된 요청은 아무것도 안 지움", qs() == before_q and "tok-boss" in store.load("sessions", {}))
+
+one = admin.resetDemo(BOSS, {"ids": ["H0469"]})
+expect("하나만 고른 먼저 보기 = 그 계정 건수", one["selected"] == ["H0469"] and one["total"] == cnt["H0469"] and one["dry"])
+one = admin.resetDemo(BOSS, {"ids": ["H0469", "H0469"], "confirm": True})
+expect("H0469만 지움: 로그아웃 아님, 고른 순서는 목록 순서로", one["done"] and one["selected"] == ["H0469"] and one["loggedOut"] is False)
+expect("H0469 질문만 지워지고 H0143·H0100 질문과 직원 로그인은 남음",
+       "H0469" not in qs() and {"H0143", "H0100"} <= set(qs()) and "tok-boss" in store.load("sessions", {}))
+expect("지운 뒤 응답의 계정 건수: H0469 0", {a["id"]: a["count"] for a in one["accounts"]}["H0469"] == 0)
+
 done = admin.resetDemo(BOSS, {"confirm": True})
-expect("confirm: 지움 + 부른 직원 로그아웃", done["done"] is True and done["dry"] is False and done["total"] == dry["total"]
-       and done["loggedOut"] is True)
+expect("confirm(전부): 지움 + 부른 직원 로그아웃", done["done"] is True and done["dry"] is False and done["loggedOut"] is True
+       and all(a["count"] == 0 for a in done["accounts"]))
 store._cache.clear()   # 파일에서 다시 읽어도 지워져 있어야 한다
-left = [q.get("colreg_no") for q in store.load("questions", [])]
+left = qs()
 expect("시연 계정 질문만 지워지고 다른 학생 질문은 남음", "H0143" not in left and "H0100" in left)
 expect("시연 계정 로그인만 지워짐", "tok-boss" not in store.load("sessions", {}) and "tok-other" in store.load("sessions", {}))
 expect("관리자 파일(리포트 설정·발행 이력)은 그대로", "D01" in store.load("reportSettings", {}) and store.load("issuedReports", []))
