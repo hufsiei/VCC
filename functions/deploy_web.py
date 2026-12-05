@@ -1,0 +1,214 @@
+# deploy_web.py — 화면(HTML·JS·CSS·data JSON)을 NCP Object Storage에 올리기 (12/5, 작성: 미리)
+#
+# 왜: 네이버클라우드상은 「네이버클라우드 서버에 결과물을 업로드한 팀」에 준다. 서버 함수는 이미 NCP에 있고,
+#     화면도 NCP에 올려 공개 주소를 NCP로 둔다. GitHub Pages(https://hufsiei.github.io/hufsinside/)는 백업으로 남긴다.
+#
+# 공개 주소(https): https://hufsinside-web.kr.object.ncloudstorage.com/screens/login/
+#   NCP의 「정적 웹 사이트 호스팅」 엔드포인트는 HTTP만 된다(https면 403, 12/5 NCP 가이드). 그래서 호스팅 기능은 쓰지 않고
+#   객체를 공개 읽기(public-read)로 올려 일반 객체 주소(가상 호스트 형식, https)로 연다.
+#   화면은 디렉터리 주소(../talk/, ../note/?…)로 서로 오가므로 index.html이 있는 폴더마다 같은 내용을 「폴더/」 키로도 올린다
+#   (예: screens/talk/index.html → screens/talk/ 도). 버킷 맨 위(/)는 index 문서가 없어 열리지 않는다 — 들어오는 주소는 /screens/login/.
+#
+# 실행(저장소 맨 위에서):
+#   python -X utf8 functions/deploy_web.py --dry-run   무엇을 올릴지 보기만
+#   python -X utf8 functions/deploy_web.py             바뀐 파일만 올리기(버킷의 ETag = 내 파일 MD5와 비교)
+#   python -X utf8 functions/deploy_web.py --all       모두 다시 올리기
+#   python -X utf8 functions/deploy_web.py --prune     저장소에서 사라진 파일을 버킷에서도 지우기
+#   main을 받은 뒤(git pull) 올린다 — 올리는 것은 지금 폴더의 파일 그대로다.
+#
+# 올리는 것: index.html, common/, screens/, assets/, data/*.json(맨 위만 — data/runtime 제외), screens/info/roadmap.md(getRoadmap이 읽음)
+# 올리지 않는 것: functions/, tools/, docs/, .git, .env, *.py, 그 밖의 *.md(CLAUDE.md·README.md), data/*.csv
+#
+# 키: .env(본 저장소) → 환경변수 NCP_OS_ACCESS_KEY·NCP_OS_SECRET_KEY(paths.load_env). 값은 출력하지 않는다.
+# 버킷: --bucket(기본 hufsinside-web). 서버 기록 버킷(NCP_OS_BUCKET=vcc-runtime)과 섞지 않는다 — NCP_OS_BUCKET은 읽지 않는다.
+import argparse
+import base64
+import datetime
+import hashlib
+import hmac
+import os
+import re
+import sys
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import paths  # noqa: E402
+
+ROOT = paths.ROOT
+BUCKET = "hufsinside-web"
+ENDPOINT = "https://kr.object.ncloudstorage.com"
+REGION = "kr-standard"
+PUBLIC = f"https://{BUCKET}.kr.object.ncloudstorage.com"
+
+TYPES = {
+    ".html": "text/html", ".js": "text/javascript", ".mjs": "text/javascript", ".css": "text/css",
+    ".json": "application/json", ".webmanifest": "application/manifest+json", ".md": "text/markdown",
+    ".svg": "image/svg+xml", ".png": "image/png", ".gif": "image/gif", ".jpg": "image/jpeg", ".jpeg": "image/jpeg",
+    ".webp": "image/webp", ".ico": "image/x-icon", ".woff2": "font/woff2", ".txt": "text/plain", "": "text/plain",
+}
+TEXT = ("text/", "application/json", "application/manifest+json", "image/svg+xml")
+DIRS = ("common", "screens", "assets")
+EXTRA_MD = ("screens/info/roadmap.md",)
+SKIP_EXT = (".py", ".pyc", ".md", ".jsonl", ".csv")
+SKIP_PARTS = ("__pycache__", "runtime", "node_modules")
+# 화면 시연 중 바뀐 화면이 바로 보이게 — 브라우저는 늘 ETag로 다시 확인한다
+CACHE = "no-cache"
+
+
+def content_type(path):
+    t = TYPES.get(Path(path).suffix.lower())
+    if t is None:
+        return None
+    return t + "; charset=utf-8" if t.startswith(TEXT) else t
+
+
+def local_files():
+    """(버킷 키, 파일) 목록. index.html이 있는 폴더는 「폴더/」 키도 함께."""
+    files = [("index.html", ROOT / "index.html")]
+    for d in DIRS:
+        for p in sorted((ROOT / d).rglob("*")):
+            rel = p.relative_to(ROOT).as_posix()
+            if not p.is_file() or any(s in p.parts for s in SKIP_PARTS) or p.name.startswith("."):
+                continue
+            if p.suffix.lower() in SKIP_EXT and rel not in EXTRA_MD:
+                continue
+            files.append((rel, p))
+    for p in sorted((ROOT / "data").glob("*.json")):   # 맨 위만(data/runtime/ 제외)
+        files.append((p.relative_to(ROOT).as_posix(), p))
+    out = []
+    for key, p in files:
+        out.append((key, p))
+        if p.name == "index.html" and key != "index.html":
+            out.append((key[: -len("index.html")], p))   # screens/talk/ → screens/talk/index.html과 같은 내용
+    return out
+
+
+# ---------- S3 호환 요청(SigV4, path-style) — store._s3와 같은 방식, Content-Type·ACL을 서명에 넣는다 ----------
+def _keys():
+    paths.load_env()
+    a, s = os.environ.get("NCP_OS_ACCESS_KEY", "").strip(), os.environ.get("NCP_OS_SECRET_KEY", "").strip()
+    if not a or not s:
+        sys.exit("멈춤: NCP_OS_ACCESS_KEY·NCP_OS_SECRET_KEY가 없습니다(.env 확인 — 값은 표시하지 않음)")
+    return a, s
+
+
+def _hmac(key, msg):
+    return hmac.new(key, msg.encode("utf-8"), hashlib.sha256).digest()
+
+
+def s3(creds, method, bucket, key="", body=b"", query=None, extra=None):
+    host = urllib.parse.urlsplit(ENDPOINT).netloc
+    path = "/" + bucket + "/" + urllib.parse.quote(key, safe="/-_.~")
+    qs = "&".join(f"{urllib.parse.quote(k, safe='-_.~')}={urllib.parse.quote(str(v), safe='-_.~')}"
+                  for k, v in sorted((query or {}).items()))
+    now = datetime.datetime.now(datetime.timezone.utc)
+    amz_date, day = now.strftime("%Y%m%dT%H%M%SZ"), now.strftime("%Y%m%d")
+    payload_hash = hashlib.sha256(body).hexdigest()
+    headers = {"host": host, "x-amz-content-sha256": payload_hash, "x-amz-date": amz_date}
+    headers.update({k.lower(): str(v).strip() for k, v in (extra or {}).items()})
+    signed = ";".join(sorted(headers))
+    canonical = "\n".join([method, path, qs, "".join(f"{k}:{headers[k]}\n" for k in sorted(headers)), signed, payload_hash])
+    scope = f"{day}/{REGION}/s3/aws4_request"
+    to_sign = "\n".join(["AWS4-HMAC-SHA256", amz_date, scope, hashlib.sha256(canonical.encode()).hexdigest()])
+    k = _hmac(("AWS4" + creds[1]).encode("utf-8"), day)
+    for part in (REGION, "s3", "aws4_request"):
+        k = _hmac(k, part)
+    sig = hmac.new(k, to_sign.encode(), hashlib.sha256).hexdigest()
+    headers["Authorization"] = f"AWS4-HMAC-SHA256 Credential={creds[0]}/{scope}, SignedHeaders={signed}, Signature={sig}"
+    del headers["host"]
+    url = ENDPOINT + path + ("?" + qs if qs else "")
+    for attempt in range(3):
+        req = urllib.request.Request(url, data=body if method == "PUT" else None, headers=headers, method=method)
+        try:
+            with urllib.request.urlopen(req, timeout=30) as r:
+                return r.status, r.read()
+        except urllib.error.HTTPError as e:
+            if e.code >= 500 and attempt < 2:
+                time.sleep(0.5 * (attempt + 1))
+                continue
+            # 오류 XML 앞부분만(서명·키는 담기지 않는다)
+            raise RuntimeError(f"{method} {key or '/'} {e.code}: {e.read()[:200].decode('utf-8', 'replace')}")
+        except urllib.error.URLError as e:
+            if attempt < 2:
+                time.sleep(0.5 * (attempt + 1))
+                continue
+            raise RuntimeError(f"연결 실패: {e.reason}")
+
+
+def remote_etags(creds, bucket):
+    """버킷의 {키: ETag(MD5)}. ListObjectsV2를 1000개씩."""
+    out, token = {}, None
+    while True:
+        q = {"list-type": "2", "max-keys": "1000"}
+        if token:
+            q["continuation-token"] = token
+        _, body = s3(creds, "GET", bucket, "", query=q)
+        text = body.decode("utf-8", "replace")
+        for c in re.findall(r"<Contents>(.*?)</Contents>", text, re.S):
+            key = re.search(r"<Key>(.*?)</Key>", c, re.S).group(1)
+            etag = re.search(r"<ETag>(.*?)</ETag>", c, re.S).group(1).replace("&quot;", "").strip('"')
+            out[_xml_unescape(key)] = etag
+        token = re.search(r"<NextContinuationToken>(.*?)</NextContinuationToken>", text, re.S)
+        if "<IsTruncated>true</IsTruncated>" not in text or not token:
+            return out
+        token = _xml_unescape(token.group(1))
+
+
+def _xml_unescape(s):
+    return s.replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", '"').replace("&apos;", "'").replace("&amp;", "&")
+
+
+def main():
+    ap = argparse.ArgumentParser(description="화면 정적 파일을 NCP Object Storage에 올리기")
+    ap.add_argument("--bucket", default=BUCKET)
+    ap.add_argument("--dry-run", action="store_true", help="올릴 목록만 보기(키가 있으면 버킷과 비교, 없으면 전체 목록)")
+    ap.add_argument("--all", action="store_true", help="바뀌지 않은 파일도 다시 올리기")
+    ap.add_argument("--prune", action="store_true", help="저장소에 없는 키를 버킷에서 지우기")
+    a = ap.parse_args()
+
+    items = local_files()
+    unknown = [k for k, p in items if content_type(p) is None]
+    if unknown:
+        sys.exit("멈춤: Content-Type을 모르는 파일(TYPES에 추가): " + ", ".join(unknown[:10]))
+
+    paths.load_env()
+    have_keys = bool(os.environ.get("NCP_OS_ACCESS_KEY") and os.environ.get("NCP_OS_SECRET_KEY"))
+    creds = _keys() if (have_keys or not a.dry_run) else None
+    remote = remote_etags(creds, a.bucket) if creds else {}
+
+    todo = []
+    for key, p in items:
+        data = p.read_bytes()
+        if a.all or remote.get(key) != hashlib.md5(data).hexdigest():
+            todo.append((key, p, data))
+    local_keys = {k for k, _ in items}
+    stale = sorted(k for k in remote if k not in local_keys)
+
+    print(f"버킷 {a.bucket}: 파일 {len(items)}개 중 올릴 것 {len(todo)}개" + ("" if creds else " (키 없음 — 버킷과 비교하지 않음)"))
+    for key, p, data in todo:
+        print(f"  {'(보기) ' if a.dry_run else ''}{key}  [{content_type(p)}, {len(data):,}B]")
+    if stale:
+        print(f"버킷에만 있는 키 {len(stale)}개" + (" — 지웁니다" if a.prune and not a.dry_run else " (--prune으로 지움)") + ": "
+              + ", ".join(stale[:20]) + (" …" if len(stale) > 20 else ""))
+    if a.dry_run:
+        return
+
+    for i, (key, p, data) in enumerate(todo, 1):
+        s3(creds, "PUT", a.bucket, key, data, extra={
+            "content-type": content_type(p), "cache-control": CACHE, "x-amz-acl": "public-read",
+            "content-md5": base64.b64encode(hashlib.md5(data).digest()).decode()})
+        if i % 20 == 0:
+            print(f"  … {i}/{len(todo)}")
+    if a.prune:
+        for key in stale:
+            s3(creds, "DELETE", a.bucket, key)
+    print(f"완료: {len(todo)}개 올림" + (f", {len(stale)}개 지움" if a.prune and stale else ""))
+    print(f"공개 주소: {PUBLIC}/screens/login/")
+
+
+if __name__ == "__main__":
+    main()

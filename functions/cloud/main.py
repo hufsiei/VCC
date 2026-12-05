@@ -46,7 +46,7 @@ for p in (HERE / "lib", HERE / "functions"):
 ENV_PARAMS = ("CLOVA_KEY", "CLOVA_URL", "CLAUDE_MODEL", "VCC_LOGIN_PW", "STORE_BACKEND",
               "NCP_OS_BUCKET", "NCP_OS_ACCESS_KEY", "NCP_OS_SECRET_KEY", "NCP_OS_ENDPOINT", "NCP_OS_REGION", "NCP_OS_PREFIX",
               "VCC_ASK_FULL", "VCC_ASK_OVERLAP", "VCC_PEER_SECRET", "VCC_TELL_CHAT", "VCC_ASK_CHAT")
-ALLOWED_ORIGINS = ("https://hufsiei.github.io",)   # ALLOW_ORIGIN이 없을 때. "*"는 쓰지 않는다(PRD 9장)
+ALLOWED_ORIGINS = ("https://hufsinside-web.kr.object.ncloudstorage.com", "https://hufsiei.github.io")   # ALLOW_ORIGIN이 없을 때(12/5 NCP 화면 주소 추가, github.io는 백업). "*"는 쓰지 않는다(PRD 9장)
 SECRET_PARAMS = ("CLAUDE_KEY", "CLOVA_KEY", "VCC_LOGIN_PW", "NCP_OS_ACCESS_KEY", "NCP_OS_SECRET_KEY", "VCC_PEER_SECRET")
 SERVER_ERROR = "서버 처리 중 문제가 생겼어요"
 

@@ -59,7 +59,8 @@
 
 - 로컬: 저장소 폴더에서 `python functions/serve_screens.py` → `http://localhost:8000/screens/login/` (127.0.0.1만, 11/24 `http.server`에서 바꿈)
 - 미리 개발 서버(미리 PC만): `functions/local_fn.py` → `http://localhost:8787`
-- 공개 주소(GitHub Pages, 11/20 작업 80 · 12/1 저장소 이름 hufsinside로 변경): https://hufsiei.github.io/hufsinside/screens/login/ (짧은 주소 https://hufsiei.github.io/hufsinside/ — 루트 index.html이 로그인으로 넘김)
+- **[12/5] 공개 주소(NCP Object Storage 버킷 `hufsinside-web`, 시연·제출 기준)**: https://hufsinside-web.kr.object.ncloudstorage.com/screens/login/ — `functions/deploy_web.py`로 올림. NCP 정적 웹 사이트 호스팅은 HTTP만 되어 쓰지 않고, 객체를 공개 읽기로 올려 https 객체 주소로 연다. 디렉터리 주소(`screens/talk/`)는 같은 내용을 「폴더/」 키로도 올려 열리게 한다. 버킷 맨 위(`/`)는 열리지 않는다. `common/data.js`의 `PUBLIC_HOSTS`(github.io · ncloudstorage.com · naverncp.com)이면 공개 주소로 보고 Cloud Functions로 간다. 서버 CORS 허용 Origin(`ALLOW_ORIGIN`)에 `https://hufsinside-web.kr.object.ncloudstorage.com`을 함께 둔다.
+- 백업 공개 주소(GitHub Pages, 11/20 작업 80 · 12/1 저장소 이름 hufsinside로 변경): https://hufsiei.github.io/hufsinside/screens/login/ (짧은 주소 https://hufsiei.github.io/hufsinside/ — 루트 index.html이 로그인으로 넘김)
 
 ### 2-1. 쓰기 저장소 (작업 51, 11/16 결정)
 
@@ -72,7 +73,7 @@
 - **초기화:** 리허설 전 `python functions/reset_runtime.py` → runtime 파일을 비우고 시연 시작 상태로 돌린다.
 - `data/runtime/`은 커밋하지 않는다(`.gitignore`). 시연 중 쌓인 기록이 저장소에 섞이지 않게.
 - 화면은 아무것도 바꿀 필요가 없다. `data.js`에서 `USE_MOCK = false`로 바꾸면 같은 함수가 서버로 간다. 원우·민지는 mock으로 계속 작업하고, 두 창 확인은 미리 PC에서 한다.
-- **[11/26] 공개 주소(github.io)는 서버가 기본**: `USE_MOCK`은 그대로 `true`(localhost는 mock 기본)이고, 공개 주소에서는 주소에 아무것도 없으면 `?server=all`과 같이 모든 함수가 Cloud Functions로 간다. 공개 주소에서 mock으로 보려면 `?server=mock`(그 탭만, sessionStorage).
+- **[11/26] 공개 주소(github.io, 12/5부터 NCP 주소도)는 서버가 기본**: `USE_MOCK`은 그대로 `true`(localhost는 mock 기본)이고, 공개 주소에서는 주소에 아무것도 없으면 `?server=all`과 같이 모든 함수가 Cloud Functions로 간다. 공개 주소에서 mock으로 보려면 `?server=mock`(그 탭만, sessionStorage).
 
 ## 3. data.js 동작
 
