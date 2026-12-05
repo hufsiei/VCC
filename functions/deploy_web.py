@@ -3,7 +3,9 @@
 # 왜: 네이버클라우드상은 「네이버클라우드 서버에 결과물을 업로드한 팀」에 준다. 서버 함수는 이미 NCP에 있고,
 #     화면도 NCP에 올려 공개 주소를 NCP로 둔다. GitHub Pages(https://hufsiei.github.io/hufsinside/)는 백업으로 남긴다.
 #
-# 공개 주소(https): https://hufsinside.edge.naverncp.com/  (Global Edge 「hufsinside」 → 원본: 이 버킷의 정적 웹 사이트 호스팅, HTTP)
+# 공개 주소(https): https://hufsinside.edge.naverncp.com/screens/login/  (Global Edge 「hufsinside」 → 원본: 이 버킷, HTTP)
+#   맨 위(/)는 403 — 콘솔이 외부 오리진에 …ncloudstorage.com을 받지 않아 원본을 정적 호스팅 주소로 둘 수 없었다(12/5).
+#   원본 서버는 Host 헤더로 정적 호스팅을 가린다(Host가 hufsinside-web.s3-website…이면 / → index.html). 그 헤더를 보낼 수 있게 되면 맨 위도 열린다.
 #   NCP 「정적 웹 사이트 호스팅」 엔드포인트는 HTTP만 된다(https면 403, 12/5 NCP 가이드). https는 Global Edge가 맡는다.
 #   호스팅 설정(index 문서 index.html, 오류 문서 error.html)은 --website로 넣는다(S3 PutBucketWebsite).
 #   오류 문서를 루트 index.html로 두지 않는 까닭: 그 파일은 상대 주소 screens/login/으로 넘겨서 없는 주소(/screens/x)에서 열리면
@@ -247,7 +249,7 @@ def main():
         for key in stale:
             s3(creds, "DELETE", a.bucket, key)
     print(f"완료: {len(todo)}개 올림" + (f", {len(stale)}개 지움" if a.prune and stale else ""))
-    print(f"공개 주소: {PUBLIC}/  (예비: {FALLBACK}/screens/login/)")
+    print(f"공개 주소: {PUBLIC}/screens/login/  (예비: {FALLBACK}/screens/login/)")
 
 
 if __name__ == "__main__":
