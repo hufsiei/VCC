@@ -3,9 +3,11 @@
 // 사용: <script type="module"> import { askBoo } from "../../common/data.js"; </script>
 
 export const USE_MOCK = true; // 기본값. true: common/mock-data.json, false: 서버 함수
-// [작업 58] GitHub Pages(…github.io)에서는 NCP Cloud Functions 공개 주소, 그 밖(로컬)은 local_fn.py
+// [작업 58] 공개 주소에서는 NCP Cloud Functions 공개 주소, 그 밖(로컬)은 local_fn.py
+// [12/5] 공개 주소 = NCP Global Edge(hufsinside.edge.naverncp.com) · 그 원본 버킷(…ncloudstorage.com, 예비) · GitHub Pages(…github.io, 백업) — functions/deploy_web.py
 const FN_PUBLIC = "https://x1ey63q7ei.apigw.ntruss.com/vcc-api/dev"; // API Gateway vcc-api · Stage dev · 리소스 /{fn} → 액션 vcc/vcc-api
-const IS_PUBLIC = location.hostname.endsWith("github.io");
+const PUBLIC_HOSTS = ["github.io", "ncloudstorage.com", "naverncp.com"];
+const IS_PUBLIC = PUBLIC_HOSTS.some((h) => location.hostname === h || location.hostname.endsWith("." + h));
 const FN_BASE = IS_PUBLIC ? FN_PUBLIC : "http://localhost:8787";
 
 // [작업 29] 함수별 스위치 — USE_MOCK과 반대로 보낼 함수만 적는다.
@@ -18,7 +20,7 @@ const AUTH_FNS = ["login", "logout", "getMe"];
 // 서버 확인용(localhost·GitHub Pages): 주소 끝에 ?server=all 또는 ?server=sendMessage,getMessages
 // → 그 탭에서만 기억(sessionStorage, 두 창 시연). ?server= (빈 값)으로 해제. 붙이지 않으면 USE_MOCK대로(기본 mock).
 // [작업 58] 공개 주소에서도 받는다 — 붙인 탭만 Cloud Functions(FN_PUBLIC)로 간다.
-// [11/26] 공개 주소(github.io)는 아무것도 안 붙여도 서버(all)가 기본 — 처음 연 사람이 mock 고정 답을 보지 않게.
+// [11/26] 공개 주소(NCP·github.io)는 아무것도 안 붙여도 서버(all)가 기본 — 처음 연 사람이 mock 고정 답을 보지 않게.
 //   공개 주소에서 mock으로 보려면 ?server=mock(그 탭만). localhost는 지금처럼 mock 기본.
 function localServerFns() {
   try {
@@ -432,7 +434,8 @@ async function call(name, payload = {}) {
     // 토큰을 보냈는데 서버가 「로그인이 필요해요」면 토큰이 무효(초기화·만료) — me를 지우고 로그인 화면으로 (이 탭만)
     if (me && me.token && name !== "login" && out && out.error === NEED_LOGIN) {
       sessionStorage.removeItem("me");
-      if (!location.pathname.includes("/screens/login/")) location.replace(new URL("../screens/login/", import.meta.url).href);
+      // 짧은 주소(/)의 로그인 화면은 <base href="/screens/login/">를 단다(functions/deploy_web.py) — 그때도 로그인 화면으로 본다
+      if (!document.baseURI.includes("/screens/login/")) location.replace(new URL("../screens/login/", import.meta.url).href);
     }
     return out;
   } catch (e) {
