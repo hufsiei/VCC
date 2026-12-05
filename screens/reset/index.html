@@ -7,8 +7,9 @@
 <title>시연 초기화 · 외대人사이드</title>
 <link rel="stylesheet" href="../../common/style.css">
 <!-- 시연 초기화(12/5) — 메뉴에 넣지 않는 직원용 화면. 주소로만 연다: …/screens/reset/
-     직원 로그인 → 지울 건수 보기(resetDemo()) → 확인 시트 → 지우기(resetDemo(true)) → 결과.
-     서버 함수 admin.resetDemo — 시연 계정 7개의 쓰기 기록만 지운다(functions/reset_runtime.py 규칙). AI 없음.
+     직원 로그인 → 초기화할 계정 고르기(기본: 모두) → 지울 건수 보기(resetDemo(false, ids)) → 확인 시트 → 지우기(resetDemo(true, ids)) → 결과.
+     서버 함수 admin.resetDemo — 고른 시연 계정의 쓰기 기록만 지운다(functions/reset_runtime.py 규칙). AI 없음.
+     [12/5 미리 결정] 시연 계정 아이디를 보이는 곳은 이 화면뿐(design-rules 9절 「학번 안 씀」의 예외 — 직원 전용·메뉴 밖).
      화면 글은 모두 textContent로만 그린다. -->
 <style>
   /* 배치용. 색은 style.css 변수만 쓴다. */
@@ -16,18 +17,25 @@
   .reset section { display: flex; flex-direction: column; gap: var(--space-md); }
   .reset section[hidden], .reset [hidden] { display: none; }
   .reset__form { display: flex; flex-direction: column; gap: var(--space-md); }
+  .reset__head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-sm); }
   .reset__total { font-size: var(--font-size-card-title); font-weight: 600; line-height: 1.4; color: var(--color-heading); }
   .reset__rows { display: flex; flex-direction: column; margin-top: var(--space-sm); }
   .reset__row { display: flex; justify-content: space-between; gap: var(--space-md); padding: var(--space-sm) 0;
                 border-top: 1px solid var(--color-border); font-size: var(--font-size-secondary); line-height: 1.45;
                 word-break: keep-all; }
   .reset__row:first-child { border-top: 0; }
-  .reset__row .num { flex-shrink: 0; font-weight: 600; color: var(--color-heading); }
+  .num.reset__count { flex-shrink: 0; font-weight: 600; color: var(--color-heading); }
   .reset__empty { padding-top: var(--space-sm); font-size: var(--font-size-secondary); color: var(--color-text-muted); }
   .reset__note { word-break: keep-all; }
   .reset__state { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-sm); }
   /* 상태 라벨(알약)은 글자 폭만 — 세로 flex 안에서 가로로 늘어나지 않게 */
   .reset .status-label, .sheet__body .status-label { align-self: flex-start; }
+  /* 계정 고르기: check-row(5-9 부품) 안에 역할 · 아이디 · 건수 */
+  .reset__accounts { display: flex; flex-direction: column; gap: var(--space-sm); min-width: 0; margin: 0; padding: 0; border: 0; }
+  .reset__account { align-items: center; }
+  .reset__account-text { display: flex; flex: 1; min-width: 0; flex-wrap: wrap; align-items: baseline; column-gap: var(--space-sm); }
+  .reset__account-id { font-size: var(--font-size-secondary); color: var(--color-text-muted); }
+  .reset__account .checkbox { margin: 0; }
 </style>
 </head>
 <body>
@@ -56,18 +64,27 @@
       </form>
     </section>
 
-    <!-- ② 지울 건수 보기 -->
-    <section id="viewPreview" hidden aria-live="polite">
-      <h2 class="section-title">지울 기록</h2>
+    <!-- ② 계정 고르기 + 지울 건수 보기 -->
+    <section id="viewPreview" hidden>
       <span class="status-label status-label--neutral" id="mockNote" hidden><i data-lucide="info" class="icon"></i>연습용 데이터라 지우지 않아요</span>
-      <div class="card" id="previewCard" aria-busy="true">
+
+      <div class="reset__head">
+        <h2 class="section-title" id="accountsTitle">초기화할 계정</h2>
+        <button class="btn btn--text" id="toggleAllBtn" type="button">모두 풀기</button>
+      </div>
+      <fieldset class="reset__accounts" id="accounts" aria-labelledby="accountsTitle"></fieldset>
+      <p class="sub reset__note">계정 옆 숫자는 그 계정만 지울 때의 건수예요. 쪽지 대화는 한쪽만 골라도 대화째 지워져요.</p>
+
+      <h2 class="section-title">지울 기록</h2>
+      <div class="card" id="previewCard" aria-busy="true" aria-live="polite">
         <p class="reset__total" id="previewTotal"></p>
         <ul class="reset__rows" id="previewRows"></ul>
       </div>
-      <p class="sub reset__note">시연 계정의 질문·쪽지·노트·동의·로그인 기록만 지워요. 다른 계정의 기록과 리포트 설정·발행 이력·개선 제안 상태는 그대로예요.</p>
+      <p class="sub reset__note">고른 계정의 질문·쪽지·노트·동의·로그인 기록만 지워요. 다른 계정의 기록과 리포트 설정·발행 이력·개선 제안 상태는 그대로예요.</p>
+      <p class="status-label status-label--warning" id="selfNote" hidden><i data-lucide="triangle-alert" class="icon"></i><span>지금 계정도 골라서 지우면 로그아웃돼요</span></p>
       <div>
         <button class="btn btn--danger btn--block" id="resetBtn" type="button" disabled>지우기</button>
-        <p class="btn-reason" id="resetReason" hidden><i data-lucide="info" class="icon"></i><span>지울 기록이 없어요. 이미 시연 시작 상태예요.</span></p>
+        <p class="btn-reason" id="resetReason" hidden><i data-lucide="info" class="icon"></i><span id="resetReasonText"></span></p>
       </div>
       <div class="btn-row">
         <button class="btn btn--text" id="refreshBtn" type="button">다시 보기</button>
@@ -80,9 +97,11 @@
       <span class="status-label status-label--success"><i data-lucide="check" class="icon"></i>초기화했어요</span>
       <div class="card">
         <p class="reset__total" id="resultTotal"></p>
+        <p class="sub reset__note" id="resultAccounts"></p>
         <ul class="reset__rows" id="resultRows"></ul>
       </div>
       <p class="sub reset__note" id="resultLoggedOut" hidden>이 직원 계정도 로그아웃됐어요. 열려 있던 시연 계정 화면도 다시 로그인해야 해요.</p>
+      <p class="sub reset__note" id="resultRelogin" hidden>지운 계정으로 열려 있던 화면은 다시 로그인해야 해요.</p>
       <button class="btn btn--secondary btn--block" id="againBtn" type="button">남은 기록 보기</button>
     </section>
 
@@ -102,7 +121,8 @@
       <h2 class="sheet__title" id="confirmTitle"></h2>
       <div class="sheet__body">
         <span class="status-label status-label--warning"><i data-lucide="triangle-alert" class="icon"></i>되돌릴 수 없어요</span>
-        <p class="sub reset__note">시연 중에는 지우지 마세요. 지우면 시연 계정은 다시 로그인해야 해요.</p>
+        <p class="sub reset__note" id="confirmAccounts"></p>
+        <p class="sub reset__note">시연 중에는 지우지 마세요. 지우면 고른 계정은 다시 로그인해야 해요.</p>
       </div>
       <div class="sheet__footer">
         <button class="btn btn--danger btn--block" id="confirmOk" type="button">지우기</button>
@@ -116,18 +136,22 @@
 <script type="module">
   import { login, logout, currentUser, resetDemo, isMock } from "../../common/data.js";
 
-  const icons = () => lucide.createIcons({ attrs: { "stroke-width": 1.75 } });
-  icons();
+  lucide.createIcons({ attrs: { "stroke-width": 1.75 } });
 
   const $ = (id) => document.getElementById(id);
   const views = ["viewLogin", "viewPreview", "viewResult", "viewError"];
   let lastAction = null;   // 오류 뒤 「다시 시도」가 다시 할 일
+  let accounts = [];       // 서버가 준 시연 계정 [{ id, role, count }]
+  let selected = null;     // 고른 아이디(Set). null = 아직 모름 → 첫 응답에서 모두 고름
+  let seq = 0;             // 빨리 여러 번 고를 때 늦게 온 옛 응답은 버린다
 
   function show(id) {
     for (const v of views) $(v).hidden = v !== id;
   }
 
   const isStaff = (me) => !!me && me.status === "직원";
+  const chosen = () => accounts.filter((a) => selected.has(a.id));
+  const label = (list) => list.map((a) => `${a.role} ${a.id}`).join(" · ");
 
   // 줄 목록: 「무엇 · N건」. 서버 글(what)도 textContent로만
   function fillRows(list, rows) {
@@ -145,11 +169,45 @@
       const what = document.createElement("span");
       what.textContent = String(r.what || r.name || "–");
       const n = document.createElement("span");
-      n.className = "num";
+      n.className = "num reset__count";
       n.textContent = `${Number(r.count) || 0}건`;
       li.append(what, n);
       list.append(li);
     }
+  }
+
+  // 계정 고르기 줄: [체크] 역할 아이디 … N건
+  function drawAccounts() {
+    const box = $("accounts");
+    box.replaceChildren();
+    for (const a of accounts) {
+      const row = document.createElement("label");
+      row.className = "check-row reset__account";
+      const cb = document.createElement("input");
+      cb.type = "checkbox";
+      cb.className = "checkbox";
+      cb.value = a.id;
+      cb.checked = selected.has(a.id);
+      cb.addEventListener("change", () => {
+        if (cb.checked) selected.add(a.id);
+        else selected.delete(a.id);
+        loadPreview();
+      });
+      const text = document.createElement("span");
+      text.className = "reset__account-text";
+      const role = document.createElement("span");
+      role.textContent = String(a.role || "시연 계정");
+      const id = document.createElement("span");
+      id.className = "reset__account-id num";
+      id.textContent = String(a.id);
+      text.append(role, id);
+      const n = document.createElement("span");
+      n.className = "num reset__count";
+      n.textContent = `${Number(a.count) || 0}건`;
+      row.append(cb, text, n);
+      box.append(row);
+    }
+    $("toggleAllBtn").textContent = selected.size === accounts.length ? "모두 풀기" : "모두 고르기";
   }
 
   function showError(message, retry) {
@@ -202,31 +260,54 @@
     loadPreview();
   });
 
-  // ── ② 먼저 보기 ──
+  // ── ② 고른 계정의 지울 건수 ──
+  function setButton(total) {
+    const none = selected && selected.size === 0;
+    $("resetBtn").textContent = total ? `${total}건 지우기` : "지우기";
+    $("resetBtn").disabled = none || !total;
+    $("resetBtn").dataset.total = String(total);
+    $("resetReasonText").textContent = none ? "초기화할 계정을 골라 주세요." : "고른 계정에 지울 기록이 없어요. 이미 시연 시작 상태예요.";
+    $("resetReason").hidden = !(none || !total);
+    const me = currentUser();
+    $("selfNote").hidden = !(me && selected && selected.has(me.colreg_no));
+  }
+
   async function loadPreview() {
     if (!isStaff(currentUser())) return showLogin();
     show("viewPreview");
     $("mockNote").hidden = !isMock("resetDemo");
+    if (selected && selected.size === 0) {   // 아무것도 안 고르면 서버에 묻지 않는다
+      seq += 1;
+      drawAccounts();
+      $("previewCard").setAttribute("aria-busy", "false");
+      $("previewTotal").textContent = "고른 계정이 없어요";
+      $("previewRows").replaceChildren();
+      return setButton(0);
+    }
+    const mine = ++seq;
     $("previewCard").setAttribute("aria-busy", "true");
     $("previewTotal").textContent = "지울 기록을 세는 중…";
-    $("previewRows").replaceChildren();
     $("resetBtn").disabled = true;
-    $("resetReason").hidden = true;
 
-    const res = await resetDemo();
+    const res = await resetDemo(false, selected ? [...selected] : undefined);
+    if (mine !== seq) return;
     $("previewCard").setAttribute("aria-busy", "false");
     if (!isStaff(currentUser())) return showLogin();   // 토큰이 무효(다른 탭에서 초기화 등)
     if (!res || res.error) return showError(res && res.error, loadPreview);
 
+    accounts = res.accounts || [];
+    if (!selected) selected = new Set(res.selected || accounts.map((a) => a.id));
+    drawAccounts();
     const total = Number(res.total) || 0;
-    $("previewTotal").textContent = `시연 계정 ${res.accounts}개 · 기록 ${total}건`;
+    $("previewTotal").textContent = `계정 ${selected.size}개 · 기록 ${total}건`;
     fillRows($("previewRows"), res.changes || []);
-    $("resetBtn").textContent = total ? `${total}건 지우기` : "지우기";
-    $("resetBtn").disabled = !total;
-    $("resetReason").hidden = !!total;
-    $("resetBtn").dataset.total = String(total);
+    setButton(total);
   }
 
+  $("toggleAllBtn").addEventListener("click", () => {
+    selected = selected.size === accounts.length ? new Set() : new Set(accounts.map((a) => a.id));
+    loadPreview();
+  });
   $("refreshBtn").addEventListener("click", loadPreview);
   $("logoutBtn").addEventListener("click", () => {
     logout();
@@ -239,7 +320,8 @@
 
   function openConfirm() {
     opener = document.activeElement;
-    $("confirmTitle").textContent = `기록 ${$("resetBtn").dataset.total}건을 지울까요?`;
+    $("confirmTitle").textContent = `계정 ${selected.size}개 · 기록 ${$("resetBtn").dataset.total}건을 지울까요?`;
+    $("confirmAccounts").textContent = label(chosen());
     sheet.hidden = false;
     document.body.classList.add("sheet-open");
     sheet.querySelector(".sheet").focus();
@@ -259,17 +341,21 @@
   // ── ③ 지우기 → 결과 ──
   async function runReset() {
     const ok = $("confirmOk");
+    const picked = chosen();
     ok.disabled = true;
     ok.textContent = "지우는 중…";
-    const res = await resetDemo(true);
+    const res = await resetDemo(true, picked.map((a) => a.id));
     ok.disabled = false;
     ok.textContent = "지우기";
     closeConfirm();
     if (!res || res.error || !res.done) return showError(res && res.error, loadPreview);
 
-    $("resultTotal").textContent = `시연 계정 ${res.accounts}개 · 기록 ${Number(res.total) || 0}건을 지웠어요`;
+    accounts = res.accounts || accounts;
+    $("resultTotal").textContent = `계정 ${picked.length}개 · 기록 ${Number(res.total) || 0}건을 지웠어요`;
+    $("resultAccounts").textContent = label(picked);
     fillRows($("resultRows"), res.changes || []);
     $("resultLoggedOut").hidden = !res.loggedOut;
+    $("resultRelogin").hidden = !!res.loggedOut;
     $("againBtn").textContent = res.loggedOut ? "다시 로그인" : "남은 기록 보기";
     show("viewResult");
     $("againBtn").focus();
