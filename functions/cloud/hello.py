@@ -18,7 +18,7 @@ import json
 
 # 화면 공개 주소(https://hufsiei.github.io/VCC/의 origin)와 로컬 시연 주소(python -m http.server 8000)만 허용한다.
 # origin은 경로 없이 "프로토콜://호스트[:포트]"까지만 쓴다.
-ALLOWED_ORIGINS = ("https://hufsinside-web.kr.object.ncloudstorage.com", "https://hufsiei.github.io", "http://localhost:8000", "http://127.0.0.1:8000")
+ALLOWED_ORIGINS = ("https://hufsinside.edge.naverncp.com", "https://hufsinside-web.kr.object.ncloudstorage.com", "https://hufsiei.github.io", "http://localhost:8000", "http://127.0.0.1:8000")
 
 
 def _cors(args):

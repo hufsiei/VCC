@@ -4,7 +4,7 @@
 
 export const USE_MOCK = true; // 기본값. true: common/mock-data.json, false: 서버 함수
 // [작업 58] 공개 주소에서는 NCP Cloud Functions 공개 주소, 그 밖(로컬)은 local_fn.py
-// [12/5] 공개 주소 = NCP Object Storage(…ncloudstorage.com, functions/deploy_web.py) · 나중 Global Edge(…naverncp.com) · GitHub Pages(…github.io, 백업)
+// [12/5] 공개 주소 = NCP Global Edge(hufsinside.edge.naverncp.com) · 그 원본 버킷(…ncloudstorage.com, 예비) · GitHub Pages(…github.io, 백업) — functions/deploy_web.py
 const FN_PUBLIC = "https://x1ey63q7ei.apigw.ntruss.com/vcc-api/dev"; // API Gateway vcc-api · Stage dev · 리소스 /{fn} → 액션 vcc/vcc-api
 const PUBLIC_HOSTS = ["github.io", "ncloudstorage.com", "naverncp.com"];
 const IS_PUBLIC = PUBLIC_HOSTS.some((h) => location.hostname === h || location.hostname.endsWith("." + h));
