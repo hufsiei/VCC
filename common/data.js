@@ -404,6 +404,11 @@ function pickMock(m, name, p) {
     case "reportStatement": // [11/25 작업 33] 사유 필수. mock은 기억하지 않는다(노트는 고정값 — 화면이 그 문장을 바로 뺀다)
       if (!String(p.reason || "").trim()) return { error: "신고 사유를 적어 주세요" };
       return m.reportStatement;
+    case "resetDemo": { // [12/5] mock은 지우지 않는다 — 건수 0, 모양만 서버와 같게(직원만은 서버와 같음)
+      if ((currentUser() || {}).status !== "직원") return { error: "볼 수 없는 기록이에요" };
+      const done = p.confirm === true;
+      return { dry: !done, done, accounts: 7, total: 0, changes: [], loggedOut: false };
+    }
     case "reportThread": // [11/23] mock은 기억하지 않는다(쪽지 목록은 고정값) — 응답 모양만 서버와 같게
       if (!p.reason && !p.block) return { error: "신고 사유를 골라 주세요" };
       return { ok: true, reported: !!p.reason, blocked: !!p.block, status: p.block ? "blocked" : "accepted" };
@@ -553,6 +558,16 @@ export const issueReport = (dept, period) => call("issueReport", { dept, period 
 export const listIssuedReports = (dept) => call("listIssuedReports", { dept });
 // 이력 「열기」. html은 iframe srcdoc(sandbox)로만 보여 준다 — innerHTML 금지
 export const getIssuedReport = (reportId) => call("getIssuedReport", { reportId });
+// [12/5] 시연 초기화(screens/reset/, 메뉴에 없음). 직원만. 시연 계정 7개의 쓰기 기록만 지운다(functions/reset_runtime.py 규칙).
+//   resetDemo() → 먼저 보기 { dry: true, done: false, accounts, total, changes: [{ name, count, what }], loggedOut: false }
+//   resetDemo(true) → 지움 { dry: false, done: true, …, loggedOut } — loggedOut이면 부른 직원의 로그인도 지워졌다(다시 로그인)
+//   mock은 지우지 않고 total 0
+//   loggedOut이면 서버 토큰이 이미 없으므로 logout()을 부르지 않고 이 탭의 로그인 정보만 지운다(logout()은 「로그인이 필요해요」 → 로그인 화면으로 튕김)
+export const resetDemo = async (confirm = false) => {
+  const res = await call("resetDemo", confirm === true ? { confirm: true } : {});
+  if (res && res.loggedOut) sessionStorage.removeItem("me");
+  return res;
+};
 
 // ── 후속 개발 및 확장방안(11/27, 민지 — 헤더 ⓘ 안내 시트) ──
 // 팀원이 고치는 Markdown 원문 screens/info/roadmap.md를 글자 그대로 받는다(서버 함수 아님 · mock/서버 구분 없음).

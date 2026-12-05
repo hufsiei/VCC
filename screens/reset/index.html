@@ -1,0 +1,287 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>시연 초기화 · 외대人사이드</title>
+<link rel="stylesheet" href="../../common/style.css">
+<!-- 시연 초기화(12/5) — 메뉴에 넣지 않는 직원용 화면. 주소로만 연다: …/screens/reset/
+     직원 로그인 → 지울 건수 보기(resetDemo()) → 확인 시트 → 지우기(resetDemo(true)) → 결과.
+     서버 함수 admin.resetDemo — 시연 계정 7개의 쓰기 기록만 지운다(functions/reset_runtime.py 규칙). AI 없음.
+     화면 글은 모두 textContent로만 그린다. -->
+<style>
+  /* 배치용. 색은 style.css 변수만 쓴다. */
+  .reset { display: flex; flex-direction: column; gap: var(--space-lg); }
+  .reset section { display: flex; flex-direction: column; gap: var(--space-md); }
+  .reset section[hidden], .reset [hidden] { display: none; }
+  .reset__form { display: flex; flex-direction: column; gap: var(--space-md); }
+  .reset__total { font-size: var(--font-size-card-title); font-weight: 600; line-height: 1.4; color: var(--color-heading); }
+  .reset__rows { display: flex; flex-direction: column; margin-top: var(--space-sm); }
+  .reset__row { display: flex; justify-content: space-between; gap: var(--space-md); padding: var(--space-sm) 0;
+                border-top: 1px solid var(--color-border); font-size: var(--font-size-secondary); line-height: 1.45;
+                word-break: keep-all; }
+  .reset__row:first-child { border-top: 0; }
+  .reset__row .num { flex-shrink: 0; font-weight: 600; color: var(--color-heading); }
+  .reset__empty { padding-top: var(--space-sm); font-size: var(--font-size-secondary); color: var(--color-text-muted); }
+  .reset__note { word-break: keep-all; }
+  .reset__state { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-sm); }
+  /* 상태 라벨(알약)은 글자 폭만 — 세로 flex 안에서 가로로 늘어나지 않게 */
+  .reset .status-label, .sheet__body .status-label { align-self: flex-start; }
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="header">
+    <span class="icon-btn" aria-hidden="true"></span>
+    <h1 class="header__title">시연 초기화</h1>
+    <span class="icon-btn" aria-hidden="true"></span>
+  </header>
+
+  <main class="page reset">
+    <!-- ① 직원 로그인 -->
+    <section id="viewLogin" hidden>
+      <p class="sub reset__note">직원 계정으로 로그인하면 시연 계정의 기록을 지울 수 있어요.</p>
+      <form class="reset__form" id="form" novalidate>
+        <div class="field">
+          <label class="field__label" for="id">직원 아이디</label>
+          <input class="input" id="id" name="id" autocomplete="username" spellcheck="false" required>
+        </div>
+        <div class="field">
+          <label class="field__label" for="pw">비밀번호</label>
+          <input class="input" id="pw" name="pw" type="password" autocomplete="current-password" required aria-describedby="loginError">
+          <p class="field__error" id="loginError" role="alert" hidden><i data-lucide="circle-alert" class="icon"></i><span id="loginErrorText"></span></p>
+        </div>
+        <button class="btn btn--primary btn--block" id="loginBtn" type="submit">로그인</button>
+      </form>
+    </section>
+
+    <!-- ② 지울 건수 보기 -->
+    <section id="viewPreview" hidden aria-live="polite">
+      <h2 class="section-title">지울 기록</h2>
+      <span class="status-label status-label--neutral" id="mockNote" hidden><i data-lucide="info" class="icon"></i>연습용 데이터라 지우지 않아요</span>
+      <div class="card" id="previewCard" aria-busy="true">
+        <p class="reset__total" id="previewTotal"></p>
+        <ul class="reset__rows" id="previewRows"></ul>
+      </div>
+      <p class="sub reset__note">시연 계정의 질문·쪽지·노트·동의·로그인 기록만 지워요. 다른 계정의 기록과 리포트 설정·발행 이력·개선 제안 상태는 그대로예요.</p>
+      <div>
+        <button class="btn btn--danger btn--block" id="resetBtn" type="button" disabled>지우기</button>
+        <p class="btn-reason" id="resetReason" hidden><i data-lucide="info" class="icon"></i><span>지울 기록이 없어요. 이미 시연 시작 상태예요.</span></p>
+      </div>
+      <div class="btn-row">
+        <button class="btn btn--text" id="refreshBtn" type="button">다시 보기</button>
+        <button class="btn btn--text" id="logoutBtn" type="button">로그아웃</button>
+      </div>
+    </section>
+
+    <!-- ③ 결과 -->
+    <section id="viewResult" hidden aria-live="polite">
+      <span class="status-label status-label--success"><i data-lucide="check" class="icon"></i>초기화했어요</span>
+      <div class="card">
+        <p class="reset__total" id="resultTotal"></p>
+        <ul class="reset__rows" id="resultRows"></ul>
+      </div>
+      <p class="sub reset__note" id="resultLoggedOut" hidden>이 직원 계정도 로그아웃됐어요. 열려 있던 시연 계정 화면도 다시 로그인해야 해요.</p>
+      <button class="btn btn--secondary btn--block" id="againBtn" type="button">남은 기록 보기</button>
+    </section>
+
+    <!-- 오류(6-5) -->
+    <section class="reset__state" id="viewError" hidden role="alert">
+      <span class="status-label status-label--error"><i data-lucide="circle-alert" class="icon"></i>불러오지 못했어요</span>
+      <p class="sub reset__note" id="errorText"></p>
+      <button class="btn btn--outline" id="retryBtn" type="button">다시 시도</button>
+    </section>
+  </main>
+
+  <!-- 확인 시트(5-10 — 되돌릴 수 없는 동작) -->
+  <div class="sheet-layer" id="confirmSheet" hidden>
+    <div class="sheet-scrim"></div>
+    <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="confirmTitle" tabindex="-1">
+      <div class="sheet__handle" aria-hidden="true"></div>
+      <h2 class="sheet__title" id="confirmTitle"></h2>
+      <div class="sheet__body">
+        <span class="status-label status-label--warning"><i data-lucide="triangle-alert" class="icon"></i>되돌릴 수 없어요</span>
+        <p class="sub reset__note">시연 중에는 지우지 마세요. 지우면 시연 계정은 다시 로그인해야 해요.</p>
+      </div>
+      <div class="sheet__footer">
+        <button class="btn btn--danger btn--block" id="confirmOk" type="button">지우기</button>
+        <button class="btn btn--text" id="confirmCancel" type="button">취소</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script src="../../assets/lucide/lucide.min.js"></script>
+<script type="module">
+  import { login, logout, currentUser, resetDemo, isMock } from "../../common/data.js";
+
+  const icons = () => lucide.createIcons({ attrs: { "stroke-width": 1.75 } });
+  icons();
+
+  const $ = (id) => document.getElementById(id);
+  const views = ["viewLogin", "viewPreview", "viewResult", "viewError"];
+  let lastAction = null;   // 오류 뒤 「다시 시도」가 다시 할 일
+
+  function show(id) {
+    for (const v of views) $(v).hidden = v !== id;
+  }
+
+  const isStaff = (me) => !!me && me.status === "직원";
+
+  // 줄 목록: 「무엇 · N건」. 서버 글(what)도 textContent로만
+  function fillRows(list, rows) {
+    list.replaceChildren();
+    if (!rows.length) {
+      const li = document.createElement("li");
+      li.className = "reset__empty";
+      li.textContent = "지울 기록이 없어요";
+      list.append(li);
+      return;
+    }
+    for (const r of rows) {
+      const li = document.createElement("li");
+      li.className = "reset__row";
+      const what = document.createElement("span");
+      what.textContent = String(r.what || r.name || "–");
+      const n = document.createElement("span");
+      n.className = "num";
+      n.textContent = `${Number(r.count) || 0}건`;
+      li.append(what, n);
+      list.append(li);
+    }
+  }
+
+  function showError(message, retry) {
+    $("errorText").textContent = String(message || "잠시 뒤 다시 시도해 주세요.");
+    lastAction = retry;
+    show("viewError");
+  }
+
+  // ── ① 로그인 ──
+  function showLogin() {
+    $("loginError").hidden = true;
+    show("viewLogin");
+    $("id").focus();
+  }
+
+  function loginError(message) {
+    $("loginErrorText").textContent = message;
+    $("loginError").hidden = false;
+    for (const el of [$("id"), $("pw")]) el.setAttribute("aria-invalid", "true");
+    $("pw").focus();
+  }
+
+  for (const el of [$("id"), $("pw")]) {
+    el.addEventListener("input", () => {
+      $("loginError").hidden = true;
+      $("id").removeAttribute("aria-invalid");
+      $("pw").removeAttribute("aria-invalid");
+    });
+  }
+
+  $("form").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const id = $("id").value.trim();
+    const pw = $("pw").value;
+    if (!id) return loginError("직원 아이디를 입력해 주세요.");
+    if (!pw) return loginError("비밀번호를 입력해 주세요.");
+    const btn = $("loginBtn");
+    btn.disabled = true;
+    btn.textContent = "확인하는 중…";
+    const res = await login(id, pw);
+    btn.disabled = false;
+    btn.textContent = "로그인";
+    if (res.error) return loginError(res.error);
+    if (!res.ok) return loginError(res.reason || "아이디 또는 비밀번호가 맞지 않아요.");
+    if (!isStaff(res.user)) {
+      logout();
+      return loginError("직원 계정만 쓸 수 있어요.");
+    }
+    $("pw").value = "";
+    loadPreview();
+  });
+
+  // ── ② 먼저 보기 ──
+  async function loadPreview() {
+    if (!isStaff(currentUser())) return showLogin();
+    show("viewPreview");
+    $("mockNote").hidden = !isMock("resetDemo");
+    $("previewCard").setAttribute("aria-busy", "true");
+    $("previewTotal").textContent = "지울 기록을 세는 중…";
+    $("previewRows").replaceChildren();
+    $("resetBtn").disabled = true;
+    $("resetReason").hidden = true;
+
+    const res = await resetDemo();
+    $("previewCard").setAttribute("aria-busy", "false");
+    if (!isStaff(currentUser())) return showLogin();   // 토큰이 무효(다른 탭에서 초기화 등)
+    if (!res || res.error) return showError(res && res.error, loadPreview);
+
+    const total = Number(res.total) || 0;
+    $("previewTotal").textContent = `시연 계정 ${res.accounts}개 · 기록 ${total}건`;
+    fillRows($("previewRows"), res.changes || []);
+    $("resetBtn").textContent = total ? `${total}건 지우기` : "지우기";
+    $("resetBtn").disabled = !total;
+    $("resetReason").hidden = !!total;
+    $("resetBtn").dataset.total = String(total);
+  }
+
+  $("refreshBtn").addEventListener("click", loadPreview);
+  $("logoutBtn").addEventListener("click", () => {
+    logout();
+    showLogin();
+  });
+
+  // ── 확인 시트 ──
+  const sheet = $("confirmSheet");
+  let opener = null;
+
+  function openConfirm() {
+    opener = document.activeElement;
+    $("confirmTitle").textContent = `기록 ${$("resetBtn").dataset.total}건을 지울까요?`;
+    sheet.hidden = false;
+    document.body.classList.add("sheet-open");
+    sheet.querySelector(".sheet").focus();
+  }
+
+  function closeConfirm() {
+    sheet.hidden = true;
+    document.body.classList.remove("sheet-open");
+    if (opener && document.contains(opener)) opener.focus();
+  }
+
+  $("resetBtn").addEventListener("click", openConfirm);
+  $("confirmCancel").addEventListener("click", closeConfirm);
+  sheet.querySelector(".sheet-scrim").addEventListener("click", closeConfirm);
+  sheet.addEventListener("keydown", (e) => { if (e.key === "Escape") closeConfirm(); });
+
+  // ── ③ 지우기 → 결과 ──
+  async function runReset() {
+    const ok = $("confirmOk");
+    ok.disabled = true;
+    ok.textContent = "지우는 중…";
+    const res = await resetDemo(true);
+    ok.disabled = false;
+    ok.textContent = "지우기";
+    closeConfirm();
+    if (!res || res.error || !res.done) return showError(res && res.error, loadPreview);
+
+    $("resultTotal").textContent = `시연 계정 ${res.accounts}개 · 기록 ${Number(res.total) || 0}건을 지웠어요`;
+    fillRows($("resultRows"), res.changes || []);
+    $("resultLoggedOut").hidden = !res.loggedOut;
+    $("againBtn").textContent = res.loggedOut ? "다시 로그인" : "남은 기록 보기";
+    show("viewResult");
+    $("againBtn").focus();
+  }
+
+  $("confirmOk").addEventListener("click", runReset);
+  $("againBtn").addEventListener("click", loadPreview);   // 로그아웃됐으면 loadPreview가 로그인으로 보낸다
+  $("retryBtn").addEventListener("click", () => (lastAction || loadPreview)());
+
+  // 처음: 이 탭에서 직원으로 로그인해 있으면 바로 건수 보기
+  if (isStaff(currentUser())) loadPreview();
+  else showLogin();
+</script>
+</body>
+</html>
